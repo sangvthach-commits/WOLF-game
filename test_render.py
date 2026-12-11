@@ -204,6 +204,32 @@ async def scenario_witch_hunter(browser):
     return errors
 
 
+async def scenario_stale_game_reset(browser):
+    """A half-played game abandoned by everyone must not block new players."""
+    print("\n=== KICH BAN 4: van bo dở, nguoi moi vao duoc phong ===")
+    contexts, pages, errors = await join_all(browser, ["A", "B", "C"])
+    await pages[0].click("#btnStartGame")
+    await roles_of(pages)
+    await pages[0].click("#btnEndNight")
+    await pages[0].wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+
+    ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+    page = await ctx.new_page()
+    page.on("dialog", lambda d: (errors.append(f"unexpected alert: {d.message}"), asyncio.ensure_future(d.dismiss())))
+    await page.goto(BASE_URL)
+    await page.wait_for_load_state("networkidle", timeout=60000)
+    await page.fill("#username", "NguoiMoi")
+    await page.click("#screen-login button.btn-primary")
+    await page.wait_for_selector("#screen-lobby.active", timeout=10000)
+    await page.wait_for_selector("#playerCount:has-text('1/15')", timeout=10000)
+    print("  [OK] Nguoi moi vao phong sach, khong bi chan boi van cu")
+    await ctx.close()
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -212,6 +238,7 @@ async def main():
         errs += await scenario_lynch_wolf(browser)
         errs += await scenario_night_kill(browser)
         errs += await scenario_witch_hunter(browser)
+        errs += await scenario_stale_game_reset(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

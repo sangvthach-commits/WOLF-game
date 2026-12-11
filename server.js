@@ -17,6 +17,7 @@ let hunterPending = null;
 let continueAfterHunter = null;
 let lastProtected = null;
 let winner = null;
+let emptyTimer = null;
 
 const alive = () => players.filter(p => p.isAlive);
 const wolves = () => alive().filter(p => p.role === 'Ma Sói');
@@ -39,6 +40,33 @@ function emitPlayers() {
 function emitState() {
     io.emit('gameState', { phase, day, winner });
     emitPlayers();
+}
+
+function clearEmptyTimer() {
+    if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = null; }
+}
+
+// Ván bỏ dở mà không còn ai ở lại thì mở lại phòng sau 60 giây.
+function hardReset() {
+    clearEmptyTimer();
+    players = [];
+    phase = 'lobby';
+    day = 0;
+    votes = {};
+    votingOpen = false;
+    night = null;
+    hunterPending = null;
+    continueAfterHunter = null;
+    lastProtected = null;
+    winner = null;
+    emitState();
+}
+
+function scheduleEmptyReset() {
+    clearEmptyTimer();
+    if (players.length && players.every(p => p.disconnected)) {
+        emptyTimer = setTimeout(hardReset, 60000);
+    }
 }
 
 function buildRoles(count) {
@@ -228,6 +256,7 @@ io.on('connection', (socket) => {
             return;
         }
 
+        clearEmptyTimer();
         const existing = findPlayer(id);
         if (existing) {
             // Kết nối lại (điện thoại khóa màn hình / rớt mạng): khôi phục đúng chỗ.
@@ -249,8 +278,12 @@ io.on('connection', (socket) => {
         }
 
         if (phase !== 'lobby') {
-            socket.emit('errorMsg', 'Ván chơi đang diễn ra. Hãy chờ ván mới.');
-            return;
+            // Ván cũ chỉ còn người đã rời đi: mở phòng mới ngay cho người vào sau.
+            if (players.every(p => p.disconnected)) hardReset();
+            else {
+                socket.emit('errorMsg', 'Ván chơi đang diễn ra. Hãy chờ chủ phòng kết thúc hoặc thử lại sau 1 phút.');
+                return;
+            }
         }
         if (players.length >= 15) {
             socket.emit('errorMsg', 'Phòng đã đầy (tối đa 15 người).');
@@ -427,6 +460,7 @@ io.on('connection', (socket) => {
         p.socketId = null;
         p.disconnected = true;
         emitPlayers();
+        scheduleEmptyReset();
 
         if (isHost(p)) {
             const next = players.find(x => !x.disconnected && x.id !== p.id);
