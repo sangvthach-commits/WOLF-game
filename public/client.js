@@ -237,7 +237,8 @@ socket.on('playerDied', ({ name, role, reason }) => {
 });
 
 socket.on('hunterPrompt', () => {
-    if (amDead) return;
+    // Thợ săn đã chết vẫn phải được bắn — đây là năng lực của vai trò này.
+    if (!$('screen-game').classList.contains('active')) switchScreen('screen-game');
     const box = $('hunterButtons');
     box.innerHTML = '';
     aliveCache.forEach(p => {
