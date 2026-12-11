@@ -65,7 +65,7 @@ function hardReset() {
 function scheduleEmptyReset() {
     clearEmptyTimer();
     if (players.length && players.every(p => p.disconnected)) {
-        emptyTimer = setTimeout(hardReset, 60000);
+        emptyTimer = setTimeout(hardReset, 20000);
     }
 }
 
@@ -278,10 +278,10 @@ io.on('connection', (socket) => {
         }
 
         if (phase !== 'lobby') {
-            // Ván cũ chỉ còn người đã rời đi: mở phòng mới ngay cho người vào sau.
-            if (players.every(p => p.disconnected)) hardReset();
+            // Dưới 3 người còn kết nối thì không chơi được nữa: mở phòng mới ngay.
+            if (players.filter(p => !p.disconnected).length < 3) hardReset();
             else {
-                socket.emit('errorMsg', 'Ván chơi đang diễn ra. Hãy chờ chủ phòng kết thúc hoặc thử lại sau 1 phút.');
+                socket.emit('errorMsg', 'Ván chơi đang diễn ra. Hãy chờ chủ phòng kết thúc hoặc thử lại sau 20 giây.');
                 return;
             }
         }
