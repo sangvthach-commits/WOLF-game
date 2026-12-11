@@ -120,7 +120,21 @@ socket.on('connect', () => {
     if (myName) socket.emit('join', { name: myName, id: myId });
 });
 
-socket.on('errorMsg', msg => alert(msg));
+function forceNewGame() {
+    socket.emit('forceReset');
+    if (myName) socket.emit('join', { name: myName, id: myId });
+}
+
+socket.on('errorMsg', (msg) => {
+    if (msg.startsWith('Ván chơi đang diễn ra')) {
+        // Ván cũ bị bỏ dở: tự mở phòng mới rồi vào luôn, không bắt người dùng đợi.
+        forceNewGame();
+        const hint = $('loginHint');
+        if (hint) hint.textContent = 'Ván cũ đã được dọn — bạn đang ở phòng mới.';
+        return;
+    }
+    alert(msg);
+});
 socket.on('hostChanged', () => { isHost = true; });
 
 socket.on('updatePlayerList', (list) => {

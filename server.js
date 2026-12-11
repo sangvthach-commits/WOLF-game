@@ -429,6 +429,13 @@ io.on('connection', (socket) => {
         if (Object.keys(votes).length === alive().length) resolveVote();
     });
 
+    // Người không có mặt trong ván cũ có thể mở phòng mới nếu ván đó bị bỏ dở.
+    socket.on('forceReset', () => {
+        const p = playerFromSocket(socket);
+        if (p && phase !== 'lobby') return;
+        hardReset();
+    });
+
     socket.on('resetToLobby', () => {
         if (!requireHost(socket) || phase !== 'over') return;
         phase = 'lobby';
