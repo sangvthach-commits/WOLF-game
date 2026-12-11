@@ -78,6 +78,46 @@ function switchScreen(screenId) {
     $(screenId).classList.add('active');
 }
 
+function openQR() {
+    const url = location.href.split('#')[0];
+    $('qrUrl').textContent = url;
+    const box = $('qrCode');
+    box.innerHTML = '';
+    if (typeof QRCode === 'function') {
+        new QRCode(box, {
+            text: url,
+            width: 176, height: 176,
+            colorDark: '#050505', colorLight: '#E8E8E8',
+            correctLevel: QRCode.CorrectLevel.M
+        });
+    } else {
+        box.textContent = url;
+    }
+    $('btnCopyLink').textContent = 'Sao chép link';
+    $('qrModal').classList.add('open');
+}
+
+function closeQR() {
+    $('qrModal').classList.remove('open');
+}
+
+async function copyInviteLink() {
+    const url = location.href.split('#')[0];
+    try {
+        await navigator.clipboard.writeText(url);
+    } catch (e) {
+        const range = document.createRange();
+        range.selectNodeContents($('qrUrl'));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+    }
+    $('btnCopyLink').textContent = 'Đã sao chép ✓';
+}
+
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQR(); });
+
 function showBanner(text, tone) {
     const el = $('eventBanner');
     if (!el) return;
@@ -163,6 +203,7 @@ socket.on('updatePlayerList', (list) => {
     });
 
     $('btnStartGame').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
+    $('btnQR').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
     $('waitText').classList.toggle('hidden', gamePhase === 'lobby' && isHost);
     $('deadBanner').classList.toggle('hidden', !amDead);
     if (amDead) {
@@ -179,7 +220,10 @@ socket.on('gameState', (state) => {
     $('phaseDay').textContent = state.day > 0 ? `Ngày ${state.day}` : '';
     $('phaseStrip').className = `phase-strip ${gamePhase === 'night' ? 'phase-night' : gamePhase === 'day' ? 'phase-day' : ''}`;
 
-    if (gamePhase === 'lobby') switchScreen('screen-lobby');
+    if (gamePhase === 'lobby') {
+        $('btnQR').classList.toggle('hidden', !isHost);
+        switchScreen('screen-lobby');
+    }
     else if (gamePhase === 'over') switchScreen('screen-over');
     else if (inGame && !$('screen-game').classList.contains('active') && !amDead) switchScreen('screen-game');
 

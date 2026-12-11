@@ -235,6 +235,32 @@ async def scenario_stale_game_reset(browser):
     return errors
 
 
+async def scenario_qr_invite(browser):
+    """Host gets a QR code of the live URL; guests do not see the button."""
+    print("\n=== KICH BAN 5: nút QR của chủ phòng ===")
+    contexts, pages, errors = await join_all(browser, ["HostQR", "GuestQR"])
+    assert await pages[0].locator("#btnQR").is_visible(), "Host must see QR button"
+    assert not await pages[1].locator("#btnQR").is_visible(), "Guest must not see QR button"
+
+    await pages[0].click("#btnQR")
+    await pages[0].wait_for_selector("#qrModal.open", timeout=5000)
+    await pages[0].wait_for_selector("#qrCode img:visible, #qrCode svg:visible", timeout=5000)
+    url = await pages[0].locator("#qrUrl").inner_text()
+    print("  [OK] QR duoc tao cho:", url)
+    assert BASE_URL.rstrip("/") in url.rstrip("/"), "QR must encode the live game URL"
+
+    await pages[0].click("#btnCopyLink")
+    await pages[0].wait_for_function(
+        "document.getElementById('btnCopyLink').textContent.includes('Đã sao chép')", timeout=5000)
+    await pages[0].keyboard.press("Escape")
+    assert not await pages[0].locator("#qrModal.open").count(), "Escape must close QR modal"
+    print("  [OK] Copy link + dong bang Escape")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -244,6 +270,7 @@ async def main():
         errs += await scenario_night_kill(browser)
         errs += await scenario_witch_hunter(browser)
         errs += await scenario_stale_game_reset(browser)
+        errs += await scenario_qr_invite(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

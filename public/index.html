@@ -146,6 +146,12 @@
         .night-panel { border-top: 1px solid var(--border); padding-top: 1.25rem; }
         .night-buttons { display: grid; gap: 0.5rem; max-height: 15rem; overflow-y: auto; }
         .action-btn { width: 100%; padding: 0.7rem 1rem; border-radius: 0.75rem; font-size: 0.875rem; }
+
+        /* Invite modal: the QR code is the only bright element in the room. */
+        .modal-overlay { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, 0.9); align-items: center; justify-content: center; padding: 1.25rem; }
+        .modal-overlay.open { display: flex; animation: fadeIn 0.2s ease-out; }
+        .qr-frame { background: var(--ink); padding: 0.75rem; border-radius: 0.5rem; width: fit-content; margin: 0 auto; }
+        .qr-frame svg, .qr-frame canvas, .qr-frame img { display: block; width: 11rem; height: 11rem; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center p-4 md:p-8">
@@ -192,6 +198,9 @@
             <div class="space-y-3" id="lobbyActions">
                 <button id="btnStartGame" onclick="startGame()" class="btn-primary w-full py-4 rounded-2xl text-base hidden">
                     CHIA BÀI — BẮT ĐẦU
+                </button>
+                <button id="btnQR" onclick="openQR()" class="btn-secondary w-full py-3 rounded-2xl text-sm hidden">
+                    ◱ Hiện QR mời bạn bè
                 </button>
                 <p id="waitText" class="text-center text-sm text-[var(--muted)] hidden">Đang chờ Chủ phòng chia bài...</p>
             </div>
@@ -293,7 +302,27 @@
         <p class="text-[10px] uppercase tracking-widest text-[var(--muted)] font-medium">MA SÓI WEB • DÀNH CHO BẠN BÈ</p>
     </footer>
 
+    <div id="qrModal" class="modal-overlay" onclick="if (event.target === this) closeQR()">
+        <div class="w-full max-w-xs bg-[var(--bg-card)] border border-[var(--border)] rounded-3xl p-6 text-center space-y-5">
+            <header class="flex items-start justify-between text-left">
+                <div>
+                    <h3 class="font-display text-lg font-black tracking-wider text-[var(--gold)]">MỜI VÀO LÀNG</h3>
+                    <p class="text-xs text-[var(--muted)] mt-1">Bạn bè quét mã này bằng camera điện thoại.</p>
+                </div>
+                <button onclick="closeQR()" class="text-[var(--muted)] text-xl leading-none px-2" aria-label="Đóng">×</button>
+            </header>
+            <div id="qrCode" class="qr-frame"></div>
+            <div class="space-y-2">
+                <p id="qrUrl" class="text-[11px] text-[var(--muted)] break-all select-all"></p>
+                <button id="btnCopyLink" onclick="copyInviteLink()" class="btn-secondary w-full py-3 rounded-xl text-sm">
+                    Sao chép link
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script src="/socket.io/socket.io.js"></script>
+    <script src="/qrcode.min.js"></script>
     <script src="client.js"></script>
 </body>
 </html>
