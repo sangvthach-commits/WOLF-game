@@ -3,3 +3,4 @@ Qwen/
 *.log
 .DS_Store
 .git
+*.png
