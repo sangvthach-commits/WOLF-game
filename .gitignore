@@ -4,3 +4,6 @@ Qwen/
 .DS_Store
 .git
 *.png
+debug_state.py
+conversation-checkpoint.md
+__pycache__/

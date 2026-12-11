@@ -26,19 +26,17 @@
             background-color: var(--bg);
             color: var(--ink);
             -webkit-font-smoothing: antialiased;
-            background-image: 
+            background-image:
                 radial-gradient(ellipse 80% 50% at 50% -20%, rgba(139,0,0,0.08), transparent),
                 radial-gradient(circle at 50% 100%, rgba(212,168,67,0.03), transparent);
         }
         .font-display { font-family: 'Cinzel', serif; }
-        
-        /* Custom Scrollbar */
+
         ::-webkit-scrollbar { width: 6px; }
         ::-webkit-scrollbar-track { background: var(--bg); }
         ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
         ::-webkit-scrollbar-thumb:hover { background: var(--blood); }
 
-        /* Role Card Animation */
         @keyframes pulse-border {
             0%, 100% { box-shadow: 0 0 0 0 rgba(139, 0, 0, 0.4), inset 0 0 0 1px rgba(139, 0, 0, 0.2); }
             50% { box-shadow: 0 0 20px 5px rgba(139, 0, 0, 0.3), inset 0 0 0 1px rgba(139, 0, 0, 0.4); }
@@ -52,7 +50,6 @@
         .role-card-special { border-color: var(--gold); }
         .role-card-host { animation: gold-pulse 3s ease-in-out infinite; border-color: var(--gold); }
 
-        /* Button Styles */
         .btn-primary {
             background: linear-gradient(180deg, var(--blood-bright) 0%, var(--blood) 100%);
             border: 1px solid var(--blood-bright);
@@ -97,19 +94,18 @@
         .player-item {
             background: var(--bg-card);
             border: 1px solid var(--border);
-            transition: border-color 0.2s ease, transform 0.1s ease;
+            transition: border-color 0.2s ease;
         }
-        .player-item:hover { border-color: var(--blood); transform: translateX(2px); }
 
-        .vote-btn {
+        .vote-btn, .action-btn {
             background: var(--bg-card);
             border: 1px solid var(--border);
             color: var(--ink);
             text-align: left;
             transition: all 0.15s ease;
         }
-        .vote-btn:hover { background: rgba(139, 0, 0, 0.15); border-color: var(--blood); color: #fff; }
-        .vote-btn:active { transform: scale(0.98); }
+        .vote-btn:hover, .action-btn:hover { background: rgba(139, 0, 0, 0.15); border-color: var(--blood); color: #fff; }
+        .vote-btn:active, .action-btn:active { transform: scale(0.98); }
 
         .badge-host {
             background: rgba(212, 168, 67, 0.15);
@@ -130,12 +126,32 @@
             60% { transform: scale(1.01) translateY(-2px) rotateX(0deg); filter: blur(0); }
             100% { opacity: 1; transform: scale(1) translateY(0); }
         }
+
+        /* Phase strip: information, not decoration. */
+        .phase-strip { display: flex; align-items: center; justify-content: space-between; font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+        .phase-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); margin-right: 0.5rem; }
+        .phase-night .phase-dot { background: var(--blood-bright); box-shadow: 0 0 10px var(--blood-bright); }
+        .phase-day .phase-dot { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+
+        .event-banner {
+            border-left: 2px solid var(--blood);
+            background: rgba(139, 0, 0, 0.1);
+            padding: 0.75rem 1rem;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            animation: fadeIn 0.25s ease-out;
+        }
+        .event-gold { border-left-color: var(--gold); background: rgba(212, 168, 67, 0.1); }
+
+        .night-panel { border-top: 1px solid var(--border); padding-top: 1.25rem; }
+        .night-buttons { display: grid; gap: 0.5rem; max-height: 15rem; overflow-y: auto; }
+        .action-btn { width: 100%; padding: 0.7rem 1rem; border-radius: 0.75rem; font-size: 0.875rem; }
     </style>
 </head>
 <body class="min-h-screen flex flex-col items-center justify-center p-4 md:p-8">
 
     <main class="w-full max-w-sm md:max-w-md lg:max-w-lg">
-        
+
         <!-- SCREEN 1: LOGIN -->
         <section id="screen-login" class="screen active space-y-6 text-center">
             <div class="space-y-2">
@@ -144,10 +160,10 @@
                 </h1>
                 <p class="text-sm uppercase tracking-widest text-[var(--muted)] font-medium">Đêm Hội Ngheo</p>
             </div>
-            
+
             <div class="bg-[var(--bg-card)] border border-[var(--border)] rounded-3xl p-8 space-y-5 shadow-2xl shadow-black/50">
                 <label for="username" class="block text-left text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Danh xưng của ngươi</label>
-                <input type="text" id="username" maxlength="16" placeholder="Nhập tên..." 
+                <input type="text" id="username" maxlength="16" placeholder="Nhập tên..."
                     class="input-field w-full px-5 py-4 text-base rounded-2xl" autocomplete="off" spellcheck="false">
                 <button onclick="joinGame()" class="btn-primary w-full py-4 rounded-2xl text-base">
                     Bước Vào Làng
@@ -167,62 +183,77 @@
             </header>
 
             <div class="bg-[var(--bg-card)] border border-[var(--border)] rounded-3xl overflow-hidden shadow-xl">
-                <ul id="playerList" class="divide-y divide-[var(--border)] max-h-72 overflow-y-auto">
-                    <!-- Rendered by JS -->
-                </ul>
+                <ul id="playerList" class="divide-y divide-[var(--border)] max-h-72 overflow-y-auto"></ul>
             </div>
 
             <div class="space-y-3" id="lobbyActions">
-                <!-- Host sees Start Button -->
                 <button id="btnStartGame" onclick="startGame()" class="btn-primary w-full py-4 rounded-2xl text-base hidden">
                     CHIA BÀI — BẮT ĐẦU
                 </button>
-                <!-- Others see Waiting Text -->
                 <p id="waitText" class="text-center text-sm text-[var(--muted)] hidden">Đang chờ Chủ phòng chia bài...</p>
             </div>
+            <p class="text-xs text-center text-[var(--muted)] leading-relaxed">3–15 người · Người đầu tiên vào là Chủ phòng · Có thể vào lại nếu rớt mạng</p>
         </section>
 
-        <!-- SCREEN 3: ROLE REVEAL / GAME -->
+        <!-- SCREEN 3: NIGHT / DAY -->
         <section id="screen-game" class="screen space-y-6">
-            <!-- ROLE CARD - THE HERO ELEMENT -->
+            <div id="phaseStrip" class="phase-strip">
+                <span><span class="phase-dot"></span><span id="phaseLabel">ĐÊM</span></span>
+                <span id="phaseDay">Ngày 1</span>
+            </div>
+
+            <div id="eventBanner" class="event-banner hidden"></div>
+            <div id="deadBanner" class="event-banner hidden"></div>
+
             <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden"
                 style="background: linear-gradient(160deg, #0D0D0D 0%, #050505 100%);">
-                
-                <!-- Decorative Top Accent -->
                 <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-px bg-gradient-to-r from-transparent via-[var(--blood)] to-transparent opacity-50"></div>
-
                 <div class="relative z-10 space-y-4">
                     <span id="roleBadge" class="inline-block px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-[var(--bg)] border border-[var(--border)] text-[var(--muted)]">
                         Vai Trò Của Ngươi
                     </span>
-                    
                     <div id="roleIcon" class="text-7xl md:text-9xl leading-none filter drop-shadow-[0_0_20px_rgba(139,0,0,0.5)]">🐺</div>
-                    
-                    <h3 id="roleTitle" class="font-display text-3xl md:text-4xl font-black tracking-wider uppercase text-[var(--blood-bright)] drop-shadow-[0_0_10px_rgba(139,0,0,0.3)]">
+                    <h3 id="roleTitle" class="font-display text-3xl md:text-4xl font-black tracking-wider uppercase text-[var(--blood-bright)]">
                         MA SÓI
                     </h3>
-
                     <div class="h-px bg-gradient-to-r from-transparent via-[var(--border)] to-transparent my-2"></div>
-
-                    <p id="roleDesc" class="text-sm md:text-base leading-relaxed text-[var(--ink)] max-w-xs mx-auto">
-                        Mô tả nhiệm vụ...
-                    </p>
+                    <p id="roleDesc" class="text-sm md:text-base leading-relaxed text-[var(--ink)] max-w-xs mx-auto">Mô tả nhiệm vụ...</p>
                 </div>
-
-                <!-- Bottom Gold Accent for Host -->
                 <div id="hostAccent" class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[var(--gold)] to-transparent hidden"></div>
             </article>
 
-            <!-- VOTING AREA -->
-            <div id="votingArea" class="hidden space-y-4">
+            <div id="nightPanel" class="night-panel hidden space-y-4">
+                <header class="flex items-center justify-between px-1">
+                    <h4 id="nightTitle" class="font-display text-lg font-black tracking-wider text-[var(--blood-bright)]">ĐÊM NÀY</h4>
+                    <span id="nightProgress" class="text-[11px] text-[var(--muted)]"></span>
+                </header>
+                <p id="nightHint" class="text-sm text-[var(--muted)] leading-relaxed"></p>
+                <div id="nightButtons" class="night-buttons"></div>
+                <div id="nightExtra"></div>
+            </div>
+
+            <div id="nightHostControls" class="hidden space-y-2">
+                <button id="btnEndNight" onclick="endNight()" class="btn-secondary w-full py-3 rounded-2xl text-sm">
+                    Kết thúc đêm → Ban ngày
+                </button>
+                <button id="btnSkipHunter" onclick="socket.emit('skipHunterShot')" class="btn-secondary w-full py-3 rounded-2xl text-xs hidden">
+                    Thợ săn mất kết nối — bỏ qua cú bắn
+                </button>
+            </div>
+
+            <div id="hunterPanel" class="night-panel hidden space-y-4">
+                <h4 class="font-display text-lg font-black tracking-wider text-[var(--gold)]">CÚ BẮN CUỐI</h4>
+                <p class="text-sm text-[var(--muted)]">Thợ săn đã chết. Hãy bắn hạ một người trước khi trò chơi tiếp tục.</p>
+                <div id="hunterButtons" class="night-buttons"></div>
+            </div>
+
+            <div id="votingArea" class="hidden space-y-4 night-panel">
                 <header class="flex items-center justify-between px-1">
                     <h4 class="font-display text-lg font-black tracking-wider text-[var(--blood-bright)]">BÌNH CHỌN TREO CỔ</h4>
                     <span class="text-xs text-[var(--muted)]">Ban Ngày</span>
                 </header>
                 <div class="bg-[var(--bg-card)] border border-[var(--border)] rounded-2xl p-4 space-y-2">
-                    <div id="voteButtons" class="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto">
-                        <!-- Rendered by JS -->
-                    </div>
+                    <div id="voteButtons" class="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto"></div>
                     <button id="btnBlankVote" type="button" onclick="submitVote('__blank__')"
                         class="vote-btn w-full px-4 py-3 rounded-xl text-sm font-medium"
                         style="border-style: dashed; text-align: center;">
@@ -234,6 +265,23 @@
             <button id="btnDayVote" onclick="startVoting()" class="btn-gold w-full py-4 rounded-2xl text-base hidden">
                 MỞ PHIẾU BẦU
             </button>
+        </section>
+
+        <!-- SCREEN 4: GAME OVER -->
+        <section id="screen-over" class="screen space-y-6 text-center">
+            <div class="space-y-2">
+                <p class="text-xs uppercase tracking-widest text-[var(--muted)]">Ván chơi kết thúc</p>
+                <h2 id="winnerTitle" class="font-display text-3xl md:text-4xl font-black tracking-widest text-[var(--blood-bright)]">DÂN LÀNG THẮNG</h2>
+                <p id="winnerSub" class="text-sm text-[var(--muted)]">Ngôi làng đã sống sót qua đêm cuối cùng.</p>
+            </div>
+            <div class="bg-[var(--bg-card)] border border-[var(--border)] rounded-3xl px-6 py-4 text-left">
+                <p class="text-xs uppercase tracking-wider text-[var(--muted)] mb-2">Bảng vai trò</p>
+                <ul id="roleRevealList"></ul>
+            </div>
+            <button id="btnReset" onclick="resetToLobby()" class="btn-primary w-full py-4 rounded-2xl text-base hidden">
+                VỀ PHÒNG CHỜ
+            </button>
+            <p id="waitReset" class="text-sm text-[var(--muted)]">Đang chờ Chủ phòng chơi lại...</p>
         </section>
 
     </main>

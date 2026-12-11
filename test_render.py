@@ -1,89 +1,225 @@
 # -*- coding: utf-8 -*-
 """
-Playwright test against the LIVE Render deployment.
-Flow: 3 mobile players join -> host starts -> role cards -> voting -> result
-Per project RULES.md section 2 (webapp-testing), updated BASE_URL to Render.
+Playwright test for the full werewolf rules (night -> day -> win).
+Run against Render by default; set WOLF_TEST_URL for local.
+Updated per project RULES.md section 2 (webapp-testing).
 """
 import sys
 import io
+import os
 import asyncio
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
 from playwright.async_api import async_playwright
 
-BASE_URL = "https://wolf-game-47vj.onrender.com/"
+BASE_URL = os.environ.get('WOLF_TEST_URL', 'https://wolf-game-47vj.onrender.com/')
 
-async def test_live_flow():
+
+async def join_all(browser, names):
+    contexts, pages, errors = [], [], []
+    for name in names:
+        ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+        page = await ctx.new_page()
+        page.on("pageerror", lambda exc, n=name: errors.append(f"[{n}] pageerror: {exc}"))
+        page.on("console", lambda m, n=name: errors.append(f"[{n}] console.error: {m.text}") if m.type == "error" else None)
+        page.on("dialog", lambda d: (errors.append(f"[{name}] unexpected alert: {d.message}"), asyncio.ensure_future(d.dismiss())))
+        contexts.append(ctx)
+        pages.append(page)
+        await page.goto(BASE_URL)
+        await page.wait_for_load_state("networkidle", timeout=60000)
+        await page.fill("#username", name)
+        await page.click("#screen-login button.btn-primary")
+        await page.wait_for_selector("#screen-lobby.active", timeout=10000)
+    await pages[0].wait_for_selector(f"#playerCount:has-text('{len(names)}/15')", timeout=10000)
+    return contexts, pages, errors
+
+
+async def roles_of(pages):
+    out = []
+    for page in pages:
+        await page.wait_for_selector("#screen-game.active", timeout=15000)
+        out.append((await page.locator("#roleTitle").inner_text()).strip())
+    return out
+
+
+async def scenario_lynch_wolf(browser):
+    """3 players: 1 wolf + 2 villagers. Villagers lynch wolf -> villagers win."""
+    print("\n=== KICH BAN 1: 3 nguoi, treo co Ma Soi => dan thang ===")
+    contexts, pages, errors = await join_all(browser, ["Alpha", "Beta", "Gamma"])
+    assert await pages[0].locator("#btnStartGame").is_visible(), "Host must see start button"
+    assert not await pages[1].locator("#btnStartGame").is_visible(), "Guest must not see start button"
+    await pages[0].click("#btnStartGame")
+    roles = await roles_of(pages)
+    print("  Vai tro:", list(zip(["Alpha", "Beta", "Gamma"], roles)))
+    wolf_index = roles.index("MA SÓI")
+
+    # Night 1: no special roles -> host ends night; expect day.
+    assert await pages[0].locator("#btnEndNight").is_visible()
+    await pages[0].click("#btnEndNight")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    print("  [OK] Ket thuc dem 1 -> Ban ngay")
+
+    # Vote: everyone except wolf votes for the wolf; wolf votes blank.
+    await pages[0].click("#btnDayVote")
+    for page in pages:
+        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    for i, page in enumerate(pages):
+        if i == wolf_index:
+            await page.click("#btnBlankVote")
+        else:
+            await page.locator(f".vote-btn:has-text('{['Alpha','Beta','Gamma'][wolf_index]}')").first.click()
+    await pages[0].wait_for_selector("#screen-over.active", timeout=10000)
+    winner = await pages[0].locator("#winnerTitle").inner_text()
+    print("  [RESULT]", winner)
+    assert "DÂN LÀNG" in winner, "Villagers must win after wolf is lynched"
+    await pages[0].wait_for_timeout(300)
+    revealed = await pages[0].locator("#roleRevealList").inner_text()
+    assert "Ma Sói" in revealed, "Roles must be revealed at game over"
+    print("  [OK] Lộ bài khi ket thuc:", " | ".join(revealed.splitlines()[:3]))
+    await pages[0].screenshot(path="test_full_1.png")
+    host_page = None
+    for pg in pages:
+        if await pg.evaluate("isHost"):
+            host_page = pg
+            break
+    await host_page.click("#btnReset")
+    await pages[0].wait_for_selector("#screen-lobby.active", timeout=5000)
+    print("  [OK] Nut Ve phong cho hoat dong")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(0.5)
+    return errors
+
+
+async def scenario_night_kill(browser):
+    """5 players: wolf bites, seer checks, protector protects someone else."""
+    print("\n=== KICH BAN 2: 5 nguoi, dem co can/soi/bao ve ===")
+    names = ["P1", "P2", "P3", "P4", "P5"]
+    contexts, pages, errors = await join_all(browser, names)
+    await pages[0].click("#btnStartGame")
+    roles = await roles_of(pages)
+    print("  Vai tro:", list(zip(names, roles)))
+    idx = {r: i for i, r in enumerate(roles)}
+    wolf, seer, guard = idx["MA SÓI"], idx["TIÊN TRI"], idx["BẢO VỆ"]
+
+    # Wolf bites someone who is not a wolf and not the protected player.
+    protect_target = names[(guard + 1) % 5]
+    victim = next(n for n in names if n not in (names[wolf], protect_target))
+    await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
+    await pages[seer].locator("#nightButtons .action-btn").filter(has_text=names[(seer + 1) % 5]).first.click()
+    await pages[seer].wait_for_function(
+        "document.getElementById('seerResultLine')?.textContent?.length > 0", timeout=5000)
+    seer_result = await pages[seer].locator("#seerResultLine").inner_text()
+    print("  [SEER]", seer_result)
+    assert "Ma Sói" in seer_result or "Người" in seer_result
+    await pages[guard].locator("#nightButtons .action-btn").filter(has_text=protect_target).first.click()
+    await pages[0].click("#btnEndNight")
+
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    banner = await pages[0].locator("#eventBanner").inner_text()
+    print("  [RESULT]", banner)
+    assert victim in banner and "đã chết" in banner, f"Expected {victim} to die"
+    print("  [OK] Dem xuong: co nguoi chet, vai tro duoc lo")
+    dead_row = await pages[0].locator("#playerList li:has-text('💀')").first.inner_text(timeout=5000)
+    print("  [OK] Danh sach hien thay roi:", dead_row)
+    await pages[0].screenshot(path="test_full_2.png")
+
+    # Ket thuc van: treo co Ma Soi, ve phong cho de kich ban sau co cho trong.
+    host_page = None
+    for pg in pages:
+        if await pg.evaluate("isHost"):
+            host_page = pg
+            break
+    await host_page.click("#btnDayVote")
+    living = [pg for pg in pages if not await pg.evaluate("amDead")]
+    for page in living:
+        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    for page in living:
+        if page is pages[wolf]:
+            await page.click("#btnBlankVote")
+        else:
+            await page.locator(f".vote-btn:has-text('{names[wolf]}')").first.click()
+    await pages[0].wait_for_selector("#screen-over.active", timeout=10000)
+    print("  [RESULT]", await pages[0].locator("#winnerTitle").inner_text())
+    host_page = None
+    for pg in pages:
+        if await pg.evaluate("isHost"):
+            host_page = pg
+            break
+    await host_page.click("#btnReset")
+    await pages[0].wait_for_selector("#screen-lobby.active", timeout=5000)
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(0.5)
+    return errors
+
+
+async def scenario_witch_hunter(browser):
+    """11 players: witch saves a victim, hunter shoots a wolf after being killed."""
+    print("\n=== KICH BAN 3: 11 nguoi, phu thu cuu + tho san ban ===")
+    names = [f"X{i}" for i in range(1, 12)]
+    contexts, pages, errors = await join_all(browser, names)
+    await pages[0].click("#btnStartGame")
+    roles = await roles_of(pages)
+    print("  Vai tro:", list(zip(names, roles)))
+    idx = {r: i for i, r in enumerate(roles)}
+    wolf, witch, hunter = idx["MA SÓI"], idx["PHÙ THỦY"], idx["THỢ SĂN"]
+
+    # Night 1: wolf bites a villager, witch saves them.
+    victim = next(n for n in names if n not in (names[wolf], names[witch]))
+    await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
+    await pages[witch].wait_for_selector(f"#nightButtons .action-btn:has-text('Cứu {victim}')", timeout=5000)
+    await pages[witch].locator(f"#nightButtons .action-btn:has-text('Cứu {victim}')").first.click()
+    await pages[0].click("#btnEndNight")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    banner = await pages[0].locator("#eventBanner").inner_text()
+    print("  [RESULT]", banner)
+    assert "không ai chết" in banner, "Witch save must cancel the kill"
+    print("  [OK] Phu thu da cuu nan nhan")
+
+    # Night 2: wolf bites hunter; hunter shoots back. Advance via blank-only vote.
+    await pages[0].click("#btnDayVote")
+    for page in pages:
+        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    for page in pages:
+        await page.click("#btnBlankVote")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
+    await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=names[hunter]).first.click()
+    await pages[0].click("#btnEndNight")
+    await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=10000)
+    await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=names[wolf]).first.click()
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    rows = await pages[0].locator("#playerList").inner_text()
+    print("  [RESULT]", rows.replace("\n", " | "))
+    assert rows.count("💀") >= 2, "Hunter must shoot after death"
+    print("  [OK] Tho san ban ha Ma Soi, tro choi tiep tuc")
+    await pages[0].screenshot(path="test_full_3.png")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(0.5)
+    return errors
+
+
+async def main():
+    print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
         browser = await p.chromium.launch(headless=True)
-        contexts, pages = [], []
-        names = ["Alpha", "Beta", "Gamma"]
-        errors = []
-
-        print(f"[TEST] Base URL:", BASE_URL)
-        for name in names:
-            ctx = await browser.new_context(viewport={"width": 390, "height": 844})  # mobile
-            page = await ctx.new_page()
-            page.on("console", lambda msg, n=name: errors.append(f"[{n}] console.{msg.type}: {msg.text}") if msg.type == "error" else None)
-            page.on("pageerror", lambda exc, n=name: errors.append(f"[{n}] pageerror: {exc}"))
-            contexts.append(ctx); pages.append(page)
-            await page.goto(BASE_URL)
-            await page.wait_for_load_state("networkidle", timeout=30000)
-            print(f"  [OK] {name} tai trang thanh cong, title =", await page.title())
-
-        # STEP 1: JOIN
-        print("[TEST] Dang nhap 3 nguoi choi...")
-        for page, name in zip(pages, names):
-            await page.fill("#username", name)
-            await page.click('button:has-text("Buoc Vao Lang")', timeout=5000) if False else await page.locator("button.btn-primary").first.click()
-            await page.wait_for_selector("#screen-lobby.active", timeout=8000)
-            print(f"  [OK] {name} vao phong cho")
-
-        await pages[0].wait_for_selector("#playerCount:has-text('3/15')", timeout=8000)
-        print("  [OK] Phong cho hien thi 3/15")
-
-        # host check: only player 0 (Alpha) should see start button
-        host_visible = await pages[0].locator("#btnStartGame").is_visible()
-        guest_visible = await pages[1].locator("#btnStartGame").is_visible()
-        print(f"  [HOST] Alpha thay nut chia bai:", host_visible, "| Beta thay:", guest_visible)
-
-        # STEP 2: HOST STARTS
-        print("[TEST] Chu phong chia bai...")
-        await pages[0].click("#btnStartGame")
-        roles = {}
-        for page, name in zip(pages, names):
-            await page.wait_for_selector("#screen-game.active", timeout=10000)
-            roles[name] = await page.locator("#roleTitle").inner_text()
-            print(f"  [CARD] {name}: {roles[name]}")
-
-        # STEP 3: DAY VOTE
-        print("[TEST] Mo phieu bau...")
-        await pages[0].click("#btnDayVote")
-        for page in pages:
-            await page.wait_for_selector("#votingArea:not(.hidden)", timeout=8000)
-        print("  [OK] Khu vuc bo phieu hien ra o ca 3 may")
-
-        # STEP 4: VOTE (Alpha->Beta, Beta->Alpha, Gamma->blank) => Beta 1, Alpha 1, blank 1 => tie/blank wins, nobody dies
-        await pages[0].locator(".vote-btn:has-text('Beta')").first.click()
-        await pages[1].locator(".vote-btn:has-text('Alpha')").first.click()
-        await pages[2].click("#btnBlankVote")
-
-        dialog = await pages[0].wait_for_event("dialog", timeout=10000)
-        result = dialog.message
-        await dialog.accept()
-        print(f"  [RESULT] {result}")
-
-        if errors:
-            print("\n[!] Console/page errors during test:")
-            for e in errors:
-                print("   ", e)
-        else:
-            print("\n[OK] Khong co console/page error nao")
-
-        await page.screenshot(path="render_mobile.png") if False else await pages[0].screenshot(path="render_mobile.png")
-        print("[SCREENSHOT] render_mobile.png")
-
-        print("\n[PASS] LIVE TEST HOAN TAT - LUONG CO BAN DUNG")
+        errs = []
+        errs += await scenario_lynch_wolf(browser)
+        errs += await scenario_night_kill(browser)
+        errs += await scenario_witch_hunter(browser)
         await browser.close()
+        if errs:
+            print("\n[!] Errors:")
+            for e in errs:
+                print("   ", e)
+            raise AssertionError("Runtime errors detected")
+        print("\n[PASS] TOAN BO LUAT CHƠI CO BAN DA CHAY DUNG (khong co runtime error).")
+
 
 if __name__ == "__main__":
-    asyncio.run(test_live_flow())
+    asyncio.run(main())
