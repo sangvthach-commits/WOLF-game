@@ -26,6 +26,7 @@ async def join_all(browser, names):
         pages.append(page)
         await page.goto(BASE_URL)
         await page.wait_for_load_state("networkidle", timeout=60000)
+        await page.wait_for_function("socket.connected", timeout=15000)
         await page.fill("#username", name)
         await page.click("#screen-login button.btn-primary")
         await page.wait_for_selector("#screen-lobby.active", timeout=10000)
@@ -165,12 +166,14 @@ async def scenario_witch_hunter(browser):
     print("  Vai tro:", list(zip(names, roles)))
     idx = {r: i for i, r in enumerate(roles)}
     wolf, witch, hunter = idx["MA SÓI"], idx["PHÙ THỦY"], idx["THỢ SĂN"]
+    wolf_names = {names[i] for i, r in enumerate(roles) if r == "MA SÓI"}
 
-    # Night 1: wolf bites a villager, witch saves them.
-    victim = next(n for n in names if n not in (names[wolf], names[witch]))
+    # Night 1: wolf bites a non-wolf, witch saves them.
+    victim = next(n for n in names if n not in wolf_names and n != names[witch])
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
     await pages[witch].wait_for_selector(f"#nightButtons .action-btn:has-text('Cứu {victim}')", timeout=5000)
     await pages[witch].locator(f"#nightButtons .action-btn:has-text('Cứu {victim}')").first.click()
+    await asyncio.sleep(0.5)  # đảm bảo hành động tới server trước lệnh kết thúc đêm
     await pages[0].click("#btnEndNight")
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
@@ -188,6 +191,7 @@ async def scenario_witch_hunter(browser):
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=names[hunter]).first.click()
+    await asyncio.sleep(0.5)
     await pages[0].click("#btnEndNight")
     await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=10000)
     await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=names[wolf]).first.click()
@@ -214,13 +218,14 @@ async def scenario_stale_game_reset(browser):
     await pages[0].wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     for c in contexts:
         await c.close()
-    await asyncio.sleep(1)
+    await asyncio.sleep(2)
 
     ctx = await browser.new_context(viewport={"width": 390, "height": 844})
     page = await ctx.new_page()
     page.on("dialog", lambda d: (errors.append(f"unexpected alert: {d.message}"), asyncio.ensure_future(d.dismiss())))
     await page.goto(BASE_URL)
     await page.wait_for_load_state("networkidle", timeout=60000)
+    await page.wait_for_function("socket.connected", timeout=15000)
     await page.fill("#username", "NguoiMoi")
     await page.click("#screen-login button.btn-primary")
     await page.wait_for_selector("#screen-lobby.active", timeout=10000)
