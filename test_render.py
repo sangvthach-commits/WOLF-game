@@ -26,6 +26,28 @@ async def clean_room(browser):
     await ctx.close()
 
 
+async def finish_night(page):
+    """Chủ phòng bấm 'Tiếp' qua từng lượt vai trò cho tới khi sang ban ngày."""
+    for _ in range(8):
+        if await page.locator("#btnEndNight").is_visible():
+            await page.click("#btnEndNight")
+        await page.wait_for_timeout(200)
+        if await page.locator("#phaseLabel").inner_text() == "BAN NGÀY":
+            return
+    raise AssertionError("Không chuyển được sang ban ngày")
+
+
+async def advance_to_role(page, role):
+    """Chủ phòng bấm Tiếp cho tới khi tới lượt của vai trò cần thao tác."""
+    for _ in range(6):
+        if role.upper() in (await page.locator("#nightStepLabel").inner_text()).upper():
+            return
+        if await page.locator("#btnEndNight").is_visible():
+            await page.click("#btnEndNight")
+        await page.wait_for_timeout(200)
+    raise AssertionError(f"Không tới lượt {role}")
+
+
 async def join_all(browser, names, avatars=None):
     await clean_room(browser)
     contexts, pages, errors = [], [], []
@@ -70,7 +92,7 @@ async def scenario_lynch_wolf(browser):
 
     # Night 1: no special roles -> host ends night; expect day.
     assert await pages[0].locator("#btnEndNight").is_visible()
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     print("  [OK] Ket thuc dem 1 -> Ban ngay")
@@ -122,6 +144,7 @@ async def scenario_night_kill(browser):
     protect_target = names[(guard + 1) % 5]
     victim = next(n for n in names if n not in (names[wolf], protect_target))
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
+    await advance_to_role(pages[0], "TIÊN TRI")
     await pages[seer].locator("#nightButtons .action-btn").filter(has_text=names[(seer + 1) % 5]).first.click()
     await pages[seer].wait_for_function(
         "document.getElementById('seerResultLine')?.textContent?.length > 0", timeout=5000)
@@ -131,8 +154,9 @@ async def scenario_night_kill(browser):
     await pages[seer].wait_for_selector("#seerNotes:not(.hidden)", timeout=5000)
     assert (await pages[seer].locator("#seerNotes").inner_text()).count("Ngày 1") >= 1
     print("  [OK] Ghi chu Tien tri luu lai trong game")
+    await advance_to_role(pages[0], "BẢO VỆ")
     await pages[guard].locator("#nightButtons .action-btn").filter(has_text=protect_target).first.click()
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
 
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
@@ -189,10 +213,11 @@ async def scenario_witch_hunter(browser):
     # Night 1: wolf bites a non-wolf, witch saves them.
     victim = next(n for n in names if n not in wolf_names and n != names[witch])
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
+    await advance_to_role(pages[0], "PHÙ THỦY")
     await pages[witch].wait_for_selector(f"#nightButtons .action-btn:has-text('Cứu {victim}')", timeout=5000)
     await pages[witch].locator(f"#nightButtons .action-btn:has-text('Cứu {victim}')").first.click()
     await asyncio.sleep(0.5)  # đảm bảo hành động tới server trước lệnh kết thúc đêm
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     banner = await pages[0].locator("#eventBanner").inner_text()
@@ -212,8 +237,8 @@ async def scenario_witch_hunter(browser):
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=names[hunter]).first.click()
-    await asyncio.sleep(0.5)
-    await pages[0].click("#btnEndNight")
+    await advance_to_role(pages[0], "PHÙ THỦY")
+    await pages[0].click("#btnEndNight")  # giải quyết đêm -> Thợ săn được bắn
     await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=10000)
     await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=names[wolf]).first.click()
     for page in pages:
@@ -235,7 +260,7 @@ async def scenario_stale_game_reset(browser):
     contexts, pages, errors = await join_all(browser, ["A", "B", "C"])
     await pages[0].click("#btnStartGame")
     await roles_of(pages)
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
     await pages[0].wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     for c in contexts:
         await c.close()
@@ -352,7 +377,7 @@ async def scenario_chat_and_timer(browser):
     assert "Dem nay can X2" not in others_log, "Wolf chat must stay private"
     print("  [OK] Chat sói chi có sói thấy")
 
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     await pages[0].click("#tabDay")
@@ -374,7 +399,7 @@ async def scenario_runoff(browser):
     contexts, pages, errors = await join_all(browser, names)
     await pages[0].click("#btnStartGame")
     await roles_of(pages)
-    await pages[0].click("#btnEndNight")
+    await finish_night(pages[0])
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     await pages[0].click("#btnDayVote")
@@ -399,6 +424,50 @@ async def scenario_runoff(browser):
     return errors
 
 
+async def scenario_night_order(browser):
+    """Roles must act in order: wolf, seer, protector, witch, then day."""
+    print("\n=== KICH BAN 10: thu tu tac vu ban dem ===")
+    names = [f"O{i}" for i in range(1, 12)]
+    contexts, pages, errors = await join_all(browser, names)
+    await pages[0].click("#btnStartGame")
+    roles = await roles_of(pages)
+    idx = {}
+    for i, role in enumerate(roles):
+        idx.setdefault(role, i)
+    wolf, seer, guard, witch = (idx[r] for r in ["MA SÓI", "TIÊN TRI", "BẢO VỆ", "PHÙ THỦY"])
+    wolf_names = {names[i] for i, r in enumerate(roles) if r == "MA SÓI"}
+
+    assert (await pages[0].locator("#nightStepLabel").inner_text()).startswith("1/4")
+    await pages[seer].evaluate("socket.emit('nightAction', {type:'seer', target:'fake'})")
+    await pages[seer].wait_for_timeout(300)
+    rejected = [e for e in errors if "Chưa đến lượt" in e]
+    assert rejected, "Acting out of turn must be rejected"
+    errors[:] = [e for e in errors if "Chưa đến lượt" not in e]
+    print("  [OK] Goi sai luot bi tu choi:", rejected[0])
+
+    victim = next(n for n in names if n not in wolf_names)
+    await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
+    await pages[0].click("#btnEndNight")  # wolf -> seer
+    await pages[seer].locator("#nightButtons .action-btn").first.click()
+    await pages[0].click("#btnEndNight")  # seer -> protect
+    guard_target = next(n for n in names if n != victim)
+    await pages[guard].locator("#nightButtons .action-btn").filter(has_text=guard_target).first.click()
+    await pages[0].click("#btnEndNight")  # protect -> witch
+    await pages[witch].locator("#nightButtons .action-btn").filter(has_text="Không dùng thuốc").first.click()
+    await pages[0].click("#btnEndNight")  # witch -> resolve
+
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    banner = await pages[0].locator("#eventBanner").inner_text()
+    print("  [RESULT]", banner)
+    assert victim in banner and "đã chết" in banner
+    print("  [OK] Thu tu dung: soi -> bao ve -> phu thu -> sang ngay")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -413,6 +482,7 @@ async def main():
         errs += await scenario_no_autologin(browser)
         errs += await scenario_chat_and_timer(browser)
         errs += await scenario_runoff(browser)
+        errs += await scenario_night_order(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

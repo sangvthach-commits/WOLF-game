@@ -12,6 +12,8 @@ const TIMING = {
     vote: Number(process.env.VOTE_MS || 60000)
 };
 
+const NIGHT_ORDER = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy'];
+
 const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
 const DEFAULT_AVATAR = '🧑‍🌾';
 const safeAvatar = value => AVATARS.has(value) ? value : DEFAULT_AVATAR;
@@ -205,10 +207,24 @@ function resumeAfterHunter() {
 }
 
 function nightProgress() {
-    const roles = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy'];
-    const actors = players.filter(p => p.isAlive && roles.includes(p.role));
+    const actors = players.filter(p => p.isAlive && NIGHT_ORDER.includes(p.role));
     const done = actors.filter(p => night.done[p.id]).length;
     io.emit('nightProgress', { done, total: actors.length });
+}
+
+function emitNightStep() {
+    if (!night || phase !== 'night') return;
+    const role = night.order[night.step] || null;
+    const total = night.order.length;
+    const nextRole = night.order[night.step + 1];
+    io.emit('nightStep', {
+        role,
+        index: total ? night.step + 1 : 0,
+        total,
+        label: !total || night.step >= total - 1
+            ? 'Giải quyết đêm'
+            : `Tiếp: ${nextRole}`
+    });
 }
 
 // Gửi cho Phù thủy biết nạn nhân dự kiến sau mỗi phiếu của bầy sói.
@@ -243,24 +259,26 @@ function resolveNight() {
     // 2. Bảo vệ: nếu trùng nạn nhân thì cắn hỏng.
     if (victim && night.protect === victim.id) victim = null;
 
-    // 3. Phù thủy: mỗi bình dùng 1 lần/ván, tối đa 1 bình/đêm.
+    // 3. Phù thủy cứu nạn nhân trước khi cắn; đầu độc áp dụng sau khi sói cắn.
     const witch = players.find(p => p.isAlive && p.role === 'Phù thủy');
+    let poisoned = null;
     if (witch && night.witch) {
         if (night.witch.type === 'save' && victim && witch.potions.save) {
             witch.potions.save = false;
             victim = null;
         }
         if (night.witch.type === 'kill') {
-            const poisoned = findPlayer(night.witch.target);
-            if (poisoned && poisoned.isAlive && witch.potions.kill) {
+            const target = findPlayer(night.witch.target);
+            if (target && target.isAlive && witch.potions.kill) {
                 witch.potions.kill = false;
-                killPlayer(poisoned, 'bị Phù thủy đầu độc');
+                poisoned = target;
             }
         }
     }
 
     if (night.protect) lastProtected = night.protect;
     if (victim) killPlayer(victim, 'bị Ma Sói cắn');
+    if (poisoned && poisoned.isAlive) killPlayer(poisoned, 'bị Phù thủy đầu độc');
 
     afterDeaths(() => {
         phase = 'day';
@@ -340,10 +358,15 @@ function resolveVote(auto) {
     afterDeaths(() => {
         day++;
         phase = 'night';
-        night = { wolfVotes: {}, protect: null, seer: null, witch: null, done: {} };
+        night = {
+            wolfVotes: {}, protect: null, seer: null, witch: null, done: {},
+            step: 0,
+            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
+        };
         votes = {};
         emitState();
         nightProgress();
+        emitNightStep();
         startPhaseTimer(TIMING.night, () => resolveNight());
     });
 }
@@ -380,6 +403,8 @@ io.on('connection', (socket) => {
             emitPlayers();
             emitState();
             if (phase === 'night' && existing.isAlive) {
+                emitNightStep();
+                updateWitchVictim();
                 if (existing.role === 'Ma Sói') {
                     socket.emit('wolfCompanions', wolves().map(w => ({ id: w.id, name: w.name })));
                 }
@@ -449,7 +474,11 @@ io.on('connection', (socket) => {
         chatHistory = [];
         day = 1;
         phase = 'night';
-        night = { wolfVotes: {}, protect: null, seer: null, witch: null, done: {} };
+        night = {
+            wolfVotes: {}, protect: null, seer: null, witch: null, done: {},
+            step: 0,
+            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
+        };
 
         players.forEach(p => {
             if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role);
@@ -460,6 +489,7 @@ io.on('connection', (socket) => {
         sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
         emitState();
         nightProgress();
+        emitNightStep();
         startPhaseTimer(TIMING.night, () => resolveNight());
     });
 
@@ -467,6 +497,11 @@ io.on('connection', (socket) => {
     socket.on('nightAction', (action) => {
         const p = playerFromSocket(socket);
         if (!p || phase !== 'night' || !night || !p.isAlive) return;
+        const expectedRole = night.order[night.step];
+        if (!expectedRole || p.role !== expectedRole) {
+            socket.emit('errorMsg', `Chưa đến lượt của ${p.role}. Đang chờ ${expectedRole || 'kết thúc đêm'}.`);
+            return;
+        }
         const target = action && action.target ? findPlayer(action.target) : null;
         const type = action && action.type;
 
@@ -504,8 +539,15 @@ io.on('connection', (socket) => {
     });
 
     socket.on('endNight', () => {
-        if (!requireHost(socket) || phase !== 'night') return;
-        resolveNight();
+        if (!requireHost(socket) || phase !== 'night' || !night) return;
+        if (night.step < night.order.length - 1) {
+            night.step++;
+            updateWitchVictim();
+            emitNightStep();
+            nightProgress();
+        } else {
+            resolveNight();
+        }
     });
 
     // --- Thợ săn bắn sau khi chết ---

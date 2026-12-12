@@ -97,6 +97,7 @@ let wolfIds = new Set();
 let nightVictimName = null;
 let witchActed = false;
 let hunterWaitingName = null;
+let nightStepRole = null;
 let deadline = null;
 let chatHistory = [];
 let chatChannel = 'day';
@@ -450,6 +451,7 @@ socket.on('gameState', (state) => {
 socket.on('roleAssigned', (role) => {
     myRole = role;
     amDead = false;
+    nightStepRole = null;
     seerNotes = [];
     myPotions = { save: true, kill: true };
     lastProtectedName = null;
@@ -465,6 +467,13 @@ socket.on('roleAssigned', (role) => {
 socket.on('wolfCompanions', (list) => {
     wolfIds = new Set(list.map(p => p.id));
     $('tabWolf').classList.remove('hidden');
+    renderNightPanel();
+});
+
+socket.on('nightStep', ({ role, label, index, total }) => {
+    nightStepRole = role;
+    $('btnEndNight').textContent = label || 'Giải quyết đêm';
+    $('nightStepLabel').textContent = role ? `${index}/${total} — ${role}` : '';
     renderNightPanel();
 });
 
@@ -628,6 +637,12 @@ function renderNightPanel() {
     const box = $('nightButtons');
     box.innerHTML = '';
     const others = aliveCache.filter(p => p.id !== myId);
+
+    if (nightStepRole && myRole !== nightStepRole) {
+        $('nightTitle').textContent = 'ĐANG CHỜ LƯỢT';
+        $('nightHint').textContent = `Đang chờ ${nightStepRole} trong đêm nay...`;
+        return;
+    }
 
     if (myRole === 'Ma Sói') {
         $('nightTitle').textContent = 'ĐÊM NÀY — AI CHẾT?';
