@@ -318,7 +318,6 @@ function joinGame() {
 
 function startGame() { socket.emit('startGame'); }
 function startVoting() { socket.emit('startVoting'); }
-function endNight() { socket.emit('endNight'); }
 function resetToLobby() { socket.emit('resetToLobby'); }
 function skipDay() { socket.emit('skipDay'); }
 
@@ -427,7 +426,6 @@ socket.on('gameState', (state) => {
         witchActed = false;
         nightVictimName = null;
         $('nightExtra').innerHTML = '';
-        $('nightHostControls').classList.toggle('hidden', !(isHost && !amDead));
         $('voteTally').classList.add('hidden');
         $('voteProgress').classList.add('hidden');
     }
@@ -442,7 +440,6 @@ socket.on('gameState', (state) => {
         $('btnDayVote').classList.toggle('hidden', amDead);
         $('btnSkipDay').classList.toggle('hidden', amDead);
     }
-    $('nightHostControls').classList.toggle('hidden', !(gamePhase === 'night' && isHost && !amDead));
     $('btnReset').classList.toggle('hidden', !(gamePhase === 'over' && isHost));
     $('waitReset').classList.toggle('hidden', !(gamePhase === 'over' && isHost));
     renderNightPanel();
@@ -473,7 +470,6 @@ socket.on('wolfCompanions', (list) => {
 
 socket.on('nightStep', ({ role, label, index, total }) => {
     nightStepRole = role;
-    $('btnEndNight').textContent = label || 'Giải quyết đêm';
     $('nightStepLabel').textContent = role ? role : '';
     renderNightPanel();
     renderHunterPanel();
