@@ -109,6 +109,7 @@ let hunterCanShoot = false;
 let nightStepRole = null;
 let chatHistory = [];
 let chatChannel = 'day';
+let gameSettings = { hideDeadRoles: true, roles: { villager: true, seer: true, guard: true, witch: true, hunter: true } };
 let seerNotes = [];
 let myPotions = { save: true, kill: true };
 let lastProtectedName = null;
@@ -394,6 +395,37 @@ function confirmResetLobby() {
     resetToLobby();
 }
 
+function renderSettings() {
+    const s = gameSettings || { hideDeadRoles: true, roles: {} };
+    const r = s.roles || {};
+    const map = [
+        ['setHideDeadRoles', !!s.hideDeadRoles],
+        ['setRoleVillager', r.villager !== false],
+        ['setRoleSeer', r.seer !== false],
+        ['setRoleGuard', r.guard !== false],
+        ['setRoleWitch', r.witch !== false],
+        ['setRoleHunter', r.hunter !== false],
+    ];
+    map.forEach(([id, val]) => { const el = $(id); if (el) el.checked = val; });
+    const canEdit = isHost && gamePhase === 'lobby';
+    map.forEach(([id]) => { const el = $(id); if (el) el.disabled = !canEdit; });
+    const note = $('settingsNote');
+    if (note) note.textContent = canEdit ? 'Chủ phòng có thể bật/tắt vai và luật ẩn vai người chết.' : 'Chỉ chủ phòng mới chỉnh được cài đặt.';
+    const box = $('lobbySettings');
+    if (box) box.classList.toggle('opacity-80', !canEdit);
+}
+
+function updateSetting(key, value) {
+    if (!isHost || gamePhase !== 'lobby') return;
+    socket.emit('updateSettings', { [key]: !!value });
+}
+
+function updateRoleSetting(key, value) {
+    if (!isHost || gamePhase !== 'lobby') return;
+    const roles = { ...(gameSettings.roles || {}) , [key]: !!value };
+    socket.emit('updateSettings', { roles });
+}
+
 function joinGame() {
     const name = $('username').value.trim();
     if (!name) { alert('Vui lòng nhập tên của bạn!'); return; }
@@ -486,7 +518,7 @@ socket.on('updatePlayerList', (list) => {
             + (p.isAlive ? '' : ' opacity-50');
         const nameHtml = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg leading-none" aria-hidden="true">${p.avatar || AVATARS[0]}</span><span class="font-medium text-sm truncate ${p.isAlive ? (p.id === myId ? 'text-[var(--blood-bright)]' : 'text-[var(--ink)]') : 'text-[var(--muted)] line-through'}">${p.name}</span></span>`;
         const badges = [
-            p.isAlive ? '' : `<span class="text-xs">💀 ${p.role || ''}</span>`,
+            p.isAlive ? '' : `<span class="text-xs">💀 ${p.role || 'Đã chết'}</span>`,
             p.isHost ? '<span class="badge-host px-2 py-0.5 rounded">CHỦ PHÒNG</span>' : '',
             p.id === myId ? '<span class="text-[10px] font-bold text-[var(--blood)]">(BẠN)</span>' : '',
             p.disconnected ? '<span class="text-[10px] text-[var(--muted)]">mất kết nối</span>' : ''
@@ -503,6 +535,7 @@ socket.on('updatePlayerList', (list) => {
     if (amDead) {
         $('deadBanner').innerHTML = `Bạn đã chết <span class="text-[var(--muted)]">— ${me.role}</span>. Bạn vẫn ở lại phòng để xem diễn biến.`;
     }
+    renderSettings();
     renderNightPanel();
 });
 
@@ -579,6 +612,8 @@ socket.on('roleAssigned', (role) => {
     renderHunterPanel();
     switchScreen('screen-game');
     renderRoleCard(role);
+    bindRoleHold();
+    setRoleVisible(false);
 });
 
 socket.on('wolfCompanions', (list) => {
@@ -636,8 +671,9 @@ socket.on('nightSummary', ({ victim, noKill }) => {
 });
 
 socket.on('playerDied', ({ name, role, reason }) => {
-    showBanner(`${name} (${role}) ${reason}.`, 'blood');
-    addEventLog('💀 ' + name + ' (' + role + ') ' + reason + '.');
+    const roleText = role ? ` (${role})` : '';
+    showBanner(`${name}${roleText} ${reason}.`, 'blood');
+    addEventLog('💀 ' + name + roleText + ' ' + reason + '.');
     beep('death');
 });
 
@@ -726,12 +762,12 @@ socket.on('voteResult', (result) => {
     setActionHint('');
     renderTally(result);
     const text = result.lynched
-        ? `${result.name} (${result.role}) đã bị treo cổ.`
+        ? `${result.name}${result.role ? ' (' + result.role + ')' : ''} đã bị treo cổ.`
         : result.runoff
             ? 'Chưa ngã phiếu — đang bỏ phiếu phụ.'
             : 'Không ai bị treo cổ (ngang phiếu hoặc phiếu trắng).';
     showBanner(text, result.lynched ? 'blood' : 'gold');
-    if (result.lynched) addEventLog('⚖️ ' + result.name + ' (' + result.role + ') bị treo cổ.');
+    if (result.lynched) addEventLog('⚖️ ' + result.name + (result.role ? ' (' + result.role + ')' : '') + ' bị treo cổ.');
     else if (result.runoff) addEventLog('⚖️ Phiếu ngang — bỏ phiếu phụ.');
     else addEventLog('⚖️ Không ai bị treo cổ.');
     if (!result.lynched && !result.runoff && gamePhase === 'day' && !amDead) {
@@ -761,6 +797,35 @@ socket.on('gameOver', ({ winner, roles }) => {
     $('hunterPanel').classList.add('hidden');
     switchScreen('screen-over');
 });
+
+let roleHoldBound = false;
+function setRoleVisible(visible) {
+    const area = $('roleRevealArea');
+    const overlay = $('roleHoldOverlay');
+    if (area) {
+        area.style.filter = visible ? 'none' : 'blur(10px)';
+        area.style.opacity = visible ? '1' : '0.25';
+    }
+    if (overlay) overlay.style.display = visible ? 'none' : 'flex';
+}
+function bindRoleHold() {
+    if (roleHoldBound) return;
+    const btn = $('btnHoldRole');
+    if (!btn) return;
+    const show = (e) => { e.preventDefault(); setRoleVisible(true); };
+    const hide = () => setRoleVisible(false);
+    btn.addEventListener('pointerdown', show);
+    btn.addEventListener('pointerup', hide);
+    btn.addEventListener('pointerleave', hide);
+    btn.addEventListener('pointercancel', hide);
+    btn.addEventListener('mousedown', show);
+    btn.addEventListener('mouseup', hide);
+    btn.addEventListener('mouseleave', hide);
+    btn.addEventListener('touchstart', show, { passive: false });
+    btn.addEventListener('touchend', hide);
+    btn.addEventListener('touchcancel', hide);
+    roleHoldBound = true;
+}
 
 function renderRoleCard(role) {
     const info = roleDetails[role] || roleDetails['Dân thường'] || Object.values(roleDetails)[0];

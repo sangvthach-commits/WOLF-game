@@ -288,6 +288,22 @@
                     <div id="rolePreview" class="role-preview"></div>
                 </div>
 
+                <div id="lobbySettings" class="space-y-3">
+                    <p class="section-title">Cài đặt ván</p>
+                    <label class="flex items-center justify-between gap-3 text-sm bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2">
+                        <span>Ẩn vai người chết khi bị treo/cắn</span>
+                        <input id="setHideDeadRoles" type="checkbox" class="accent-[#D4A843]" onchange="updateSetting('hideDeadRoles', this.checked)">
+                    </label>
+                    <div class="grid grid-cols-2 gap-2 text-sm">
+                        <label class="flex items-center gap-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2"><input id="setRoleVillager" type="checkbox" class="accent-[#D4A843]" onchange="updateRoleSetting('villager', this.checked)"><span>Dân thường</span></label>
+                        <label class="flex items-center gap-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2"><input id="setRoleSeer" type="checkbox" class="accent-[#D4A843]" onchange="updateRoleSetting('seer', this.checked)"><span>Tiên tri</span></label>
+                        <label class="flex items-center gap-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2"><input id="setRoleGuard" type="checkbox" class="accent-[#D4A843]" onchange="updateRoleSetting('guard', this.checked)"><span>Bảo vệ</span></label>
+                        <label class="flex items-center gap-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2"><input id="setRoleWitch" type="checkbox" class="accent-[#D4A843]" onchange="updateRoleSetting('witch', this.checked)"><span>Phù thủy</span></label>
+                        <label class="flex items-center gap-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.06)] rounded-xl px-3 py-2 col-span-2"><input id="setRoleHunter" type="checkbox" class="accent-[#D4A843]" onchange="updateRoleSetting('hunter', this.checked)"><span>Thợ săn</span></label>
+                    </div>
+                    <p id="settingsNote" class="text-[11px] text-[var(--muted)]">Chỉ chủ phòng mới chỉnh được cài đặt.</p>
+                </div>
+
                 <div class="divider"></div>
 
                 <div class="space-y-3" id="lobbyActions">
@@ -332,21 +348,31 @@
             <div id="potionStatus" class="hidden gap-2"></div>
             <div id="seerNotes" class="hidden space-y-1 border-t border-[var(--border)] pt-3 text-xs"></div>
 
-            <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden shadow-2xl transition-all duration-300 hover:scale-[1.02]"
+            <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden shadow-2xl transition-all duration-300"
                 style="background: linear-gradient(160deg, #0D0D0D 0%, #050505 100%);">
                 <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-px bg-gradient-to-r from-transparent via-[var(--blood)] to-transparent opacity-50"></div>
                 <div class="relative z-10 space-y-4">
                     <span id="roleBadge" class="inline-block px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-[var(--bg)] border border-[var(--border)] text-[var(--muted)]">
-                        Vai Trò Của Ngươi
+                        Vai trò của bạn
                     </span>
-                    <div id="roleIcon" class="text-7xl md:text-9xl leading-none filter drop-shadow-[0_0_20px_rgba(139,0,0,0.5)]">🐺</div>
-                    <h3 id="roleTitle" class="font-display text-3xl md:text-4xl font-black tracking-wider uppercase text-[var(--blood-bright)]">
-                        MA SÓI
-                    </h3>
-                    <div class="h-px bg-gradient-to-r from-transparent via-[var(--border)] to-transparent my-2"></div>
-                    <p id="roleDesc" class="text-sm md:text-base leading-relaxed text-[var(--ink)] max-w-xs mx-auto">Mô tả nhiệm vụ...</p>
+                    <div id="roleHoldWrap" class="relative">
+                        <div id="roleRevealArea" class="space-y-4 transition-all duration-150" style="filter: blur(10px); opacity: 0.25; user-select:none;">
+                            <div id="roleIcon" class="text-7xl md:text-8xl leading-none filter drop-shadow-[0_0_20px_rgba(139,0,0,0.5)]">🎭</div>
+                            <h3 id="roleTitle" class="font-display text-3xl md:text-4xl font-black tracking-wider uppercase text-[var(--blood-bright)]">...</h3>
+                            <p id="roleTeam" class="text-xs uppercase tracking-[0.18em] text-[var(--muted)] font-semibold"></p>
+                            <div class="w-10 h-px bg-[var(--border)] mx-auto"></div>
+                            <p id="roleDesc" class="text-sm leading-relaxed text-[var(--muted)] px-2"></p>
+                            <p id="roleTip" class="text-xs leading-relaxed text-[#b8b1a8] px-3 py-3 rounded-2xl bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"></p>
+                        </div>
+                        <div id="roleHoldOverlay" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <span class="px-4 py-2 rounded-full text-xs font-bold tracking-wider uppercase bg-black/50 border border-[rgba(255,255,255,0.12)] text-[var(--muted)]">Giữ nút bên dưới để xem</span>
+                        </div>
+                    </div>
+                    <button id="btnHoldRole" class="btn-secondary w-full py-3 rounded-2xl text-sm select-none" style="touch-action: none; -webkit-user-select:none; user-select:none;">Giữ để xem vai</button>
                 </div>
-                <div id="hostAccent" class="absolute bottom-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-[var(--gold)] to-transparent hidden"></div>
+                <p id="hostAccent" class="hidden mt-5 text-[10px] font-bold uppercase tracking-widest text-[var(--gold)] relative z-10">
+                    👑 Bạn là Chủ phòng
+                </p>
             </article>
 
             <div id="nightPanel" class="night-panel hidden space-y-4">

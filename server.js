@@ -26,6 +26,10 @@ let chatHistory = [];
 let runoff = null;
 let skipDayVotes = {};
 let startVoteVotes = {};
+let settings = {
+    hideDeadRoles: true,
+    roles: { villager: true, seer: true, guard: true, witch: true, hunter: true }
+};
 
 const alive = () => players.filter(p => p.isAlive);
 const wolves = () => alive().filter(p => p.role === 'Ma Sói');
@@ -39,7 +43,7 @@ const publicPlayer = p => ({
     isAlive: p.isAlive,
     disconnected: p.disconnected,
     isHost: isHost(p),
-    role: (!p.isAlive || phase === 'over') ? p.role : undefined
+    role: (phase === 'over' || (!p.isAlive && !settings.hideDeadRoles)) ? p.role : undefined
 });
 
 function emitPlayers() {
@@ -49,7 +53,8 @@ function emitPlayers() {
 function emitState() {
     io.emit('gameState', {
         phase, day, winner,
-        lastProtectedName: findPlayer(lastProtected) ? findPlayer(lastProtected).name : null
+        lastProtectedName: findPlayer(lastProtected) ? findPlayer(lastProtected).name : null,
+        settings
     });
     emitPlayers();
 }
@@ -101,11 +106,27 @@ function scheduleEmptyReset() {
 function buildRoles(count) {
     const wolfCount = count <= 6 ? 1 : count <= 10 ? 2 : count <= 12 ? 3 : 4;
     const roles = Array(wolfCount).fill('Ma Sói');
-    if (count >= 4) roles.push('Tiên tri');
-    if (count >= 5) roles.push('Bảo vệ');
-    if (count >= 9) roles.push('Phù thủy');
-    if (count >= 11) roles.push('Thợ săn');
-    while (roles.length < count) roles.push('Dân thường');
+    const r = (settings && settings.roles) || {};
+    const can = (key, min) => r[key] !== false && count >= min;
+    if (can('seer', 4)) roles.push('Tiên tri');
+    if (can('guard', 5)) roles.push('Bảo vệ');
+    if (can('witch', 9)) roles.push('Phù thủy');
+    if (can('hunter', 11)) roles.push('Thợ săn');
+    const villagerEnabled = r.villager !== false;
+    while (roles.length < count) {
+        if (villagerEnabled) {
+            roles.push('Dân thường');
+        } else {
+            // Fill with enabled special roles when villagers are disabled
+            const extras = [];
+            if (r.seer !== false) extras.push('Tiên tri');
+            if (r.guard !== false) extras.push('Bảo vệ');
+            if (r.witch !== false) extras.push('Phù thủy');
+            if (r.hunter !== false) extras.push('Thợ săn');
+            if (extras.length === 0) roles.push('Dân thường');
+            else roles.push(extras[(roles.length - wolfCount) % extras.length]);
+        }
+    }
     return roles;
 }
 
@@ -137,7 +158,7 @@ function endGame(result) {
 function killPlayer(p, reason) {
     if (!p || !p.isAlive) return;
     p.isAlive = false;
-    io.emit('playerDied', { name: p.name, role: p.role, reason });
+    io.emit('playerDied', { name: p.name, role: settings.hideDeadRoles ? null : p.role, reason });
 
     if (isHost(p)) {
         const next = players.find(x => x !== p && x.isAlive && !x.disconnected && x.socketId);
@@ -327,7 +348,7 @@ function resolveVote(auto) {
     if (victim && victim.isAlive) {
         killPlayer(victim, 'bị treo cổ');
         io.emit('voteResult', {
-            name: victim.name, role: victim.role, lynched: true,
+            name: victim.name, role: settings.hideDeadRoles ? null : victim.role, lynched: true,
             runoff: wasRunoff, tally: tallyRows
         });
     } else {
@@ -411,6 +432,7 @@ io.on('connection', (socket) => {
         });
         sendChatHistory(socket, players[players.length - 1]);
         emitPlayers();
+        emitState();
     });
 
     socket.on('startGame', () => {
@@ -616,6 +638,24 @@ io.on('connection', (socket) => {
         const p = playerFromSocket(socket);
         if (p && phase !== 'lobby') return;
         hardReset();
+    });
+
+    socket.on('updateSettings', (patch) => {
+        if (!requireHost(socket) || phase !== 'lobby') return;
+        if (!patch || typeof patch !== 'object') return;
+        if (typeof patch.hideDeadRoles === 'boolean') settings.hideDeadRoles = patch.hideDeadRoles;
+        if (patch.roles && typeof patch.roles === 'object') {
+            const r = patch.roles;
+            if (typeof r.villager === 'boolean') settings.roles.villager = r.villager;
+            if (typeof r.seer === 'boolean') settings.roles.seer = r.seer;
+            if (typeof r.guard === 'boolean') settings.roles.guard = r.guard;
+            if (typeof r.witch === 'boolean') settings.roles.witch = r.witch;
+            if (typeof r.hunter === 'boolean') settings.roles.hunter = r.hunter;
+            // Ensure at least one non-wolf role source exists
+            const anySpecial = settings.roles.seer || settings.roles.guard || settings.roles.witch || settings.roles.hunter;
+            if (!settings.roles.villager && !anySpecial) settings.roles.villager = true;
+        }
+        emitState();
     });
 
     socket.on('resetToLobby', () => {
