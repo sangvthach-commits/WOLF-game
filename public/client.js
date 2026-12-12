@@ -803,8 +803,8 @@ function setRoleVisible(visible) {
     const area = $('roleRevealArea');
     const overlay = $('roleHoldOverlay');
     if (area) {
-        area.style.filter = visible ? 'none' : 'blur(10px)';
-        area.style.opacity = visible ? '1' : '0.25';
+        area.style.filter = visible ? 'none' : 'blur(12px)';
+        area.style.opacity = visible ? '1' : '0';
     }
     if (overlay) overlay.style.display = visible ? 'none' : 'flex';
 }

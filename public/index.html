@@ -310,11 +310,11 @@
                     <button id="btnStartGame" onclick="confirmStartGame()" class="btn-primary w-full py-4 rounded-2xl text-base hidden">
                         CHIA BÀI — BẮT ĐẦU
                     </button>
-                    <div class="grid grid-cols-2 gap-3">
-                        <button id="btnQR" onclick="openQR()" class="btn-secondary w-full py-3 rounded-2xl text-sm hidden">
+                    <div class="flex gap-3">
+                        <button id="btnQR" onclick="openQR()" class="btn-secondary flex-1 py-3 rounded-2xl text-sm hidden">
                             Hiện QR
                         </button>
-                        <button id="btnCopyLobbyLink" onclick="copyInviteLink()" class="btn-secondary w-full py-3 rounded-2xl text-sm">
+                        <button id="btnCopyLobbyLink" onclick="copyInviteLink()" class="btn-secondary flex-1 py-3 rounded-2xl text-sm">
                             Sao chép link
                         </button>
                     </div>
@@ -356,7 +356,7 @@
                         Vai trò của bạn
                     </span>
                     <div id="roleHoldWrap" class="relative">
-                        <div id="roleRevealArea" class="space-y-4 transition-all duration-150" style="filter: blur(10px); opacity: 0.25; user-select:none;">
+                        <div id="roleRevealArea" class="space-y-4 transition-all duration-150" style="filter: blur(12px); opacity: 0; user-select:none;">
                             <div id="roleIcon" class="text-7xl md:text-8xl leading-none filter drop-shadow-[0_0_20px_rgba(139,0,0,0.5)]">🎭</div>
                             <h3 id="roleTitle" class="font-display text-3xl md:text-4xl font-black tracking-wider uppercase text-[var(--blood-bright)]">...</h3>
                             <p id="roleTeam" class="text-xs uppercase tracking-[0.18em] text-[var(--muted)] font-semibold"></p>
@@ -364,7 +364,7 @@
                             <p id="roleDesc" class="text-sm leading-relaxed text-[var(--muted)] px-2"></p>
                             <p id="roleTip" class="text-xs leading-relaxed text-[#b8b1a8] px-3 py-3 rounded-2xl bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"></p>
                         </div>
-                        <div id="roleHoldOverlay" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                        <div id="roleHoldOverlay" class="absolute flex items-center justify-center pointer-events-none" style="inset:0;">
                             <span class="px-4 py-2 rounded-full text-xs font-bold tracking-wider uppercase bg-black/50 border border-[rgba(255,255,255,0.12)] text-[var(--muted)]">Giữ nút bên dưới để xem</span>
                         </div>
                     </div>
