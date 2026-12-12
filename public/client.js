@@ -474,7 +474,7 @@ socket.on('wolfCompanions', (list) => {
 socket.on('nightStep', ({ role, label, index, total }) => {
     nightStepRole = role;
     $('btnEndNight').textContent = label || 'Giải quyết đêm';
-    $('nightStepLabel').textContent = role ? `${index}/${total} — ${role}` : '';
+    $('nightStepLabel').textContent = role ? role : '';
     renderNightPanel();
     renderHunterPanel();
 });
@@ -505,9 +505,9 @@ socket.on('witchVictim', ({ name }) => {
     renderNightPanel();
 });
 
-socket.on('nightProgress', ({ done, total }) => {
+socket.on('nightProgress', () => {
     const el = $('nightProgress');
-    if (el) el.textContent = total ? `${done}/${total} vai trò đã xong` : '';
+    if (el) el.textContent = '';
 });
 
 socket.on('nightSummary', ({ victim, noKill }) => {
