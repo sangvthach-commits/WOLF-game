@@ -128,6 +128,9 @@ async def scenario_night_kill(browser):
     seer_result = await pages[seer].locator("#seerResultLine").inner_text()
     print("  [SEER]", seer_result)
     assert "Ma Sói" in seer_result or "Người" in seer_result
+    await pages[seer].wait_for_selector("#seerNotes:not(.hidden)", timeout=5000)
+    assert (await pages[seer].locator("#seerNotes").inner_text()).count("Ngày 1") >= 1
+    print("  [OK] Ghi chu Tien tri luu lai trong game")
     await pages[guard].locator("#nightButtons .action-btn").filter(has_text=protect_target).first.click()
     await pages[0].click("#btnEndNight")
 
@@ -196,6 +199,9 @@ async def scenario_witch_hunter(browser):
     print("  [RESULT]", banner)
     assert "không ai chết" in banner, "Witch save must cancel the kill"
     print("  [OK] Phu thu da cuu nan nhan")
+    potions = await pages[witch].locator("#potionStatus").inner_text()
+    assert "Cứu" in potions and "Giết" in potions
+    print("  [OK] Hien thi con bình thuoc:", potions.replace("\n", " | "))
 
     # Night 2: wolf bites hunter; hunter shoots back. Advance via blank-only vote.
     await pages[0].click("#btnDayVote")
@@ -324,6 +330,75 @@ async def scenario_no_autologin(browser):
     return errors
 
 
+async def scenario_chat_and_timer(browser):
+    """Countdown shows, wolf chat is private, day chat is public."""
+    print("\n=== KICH BAN 8: dong ho + chat lang/sói ===")
+    contexts, pages, errors = await join_all(browser, ["C1", "C2", "C3"])
+    await pages[0].click("#btnStartGame")
+    roles = await roles_of(pages)
+    wolf = roles.index("MA SÓI")
+
+    import re
+    timer = await pages[0].locator("#phaseTimer").inner_text()
+    print("  [OK] Dong ho dem:", timer)
+    assert re.match(r"^\d{2}:\d{2}$", timer), "Countdown must show mm:ss"
+
+    await pages[wolf].click("#tabWolf")
+    await pages[wolf].fill("#chatInput", "Dem nay can X2")
+    await pages[wolf].locator("#chatPanel button:has-text('Gửi')").click()
+    await pages[wolf].wait_for_selector("#chatLog .chat-msg.wolf", timeout=5000)
+    await pages[0].wait_for_timeout(300)
+    others_log = await pages[(wolf + 1) % 3].locator("#chatLog").inner_text()
+    assert "Dem nay can X2" not in others_log, "Wolf chat must stay private"
+    print("  [OK] Chat sói chi có sói thấy")
+
+    await pages[0].click("#btnEndNight")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    await pages[0].click("#tabDay")
+    await pages[0].fill("#chatInput", "Chao ban ngay")
+    await pages[0].locator("#chatPanel button:has-text('Gửi')").click()
+    for page in pages:
+        await page.wait_for_selector("#chatLog .chat-msg.day:has-text('Chao ban ngay')", timeout=5000)
+    print("  [OK] Chat lang moi nguoi deu thay")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+    return errors
+
+
+async def scenario_runoff(browser):
+    """A 4-way tie triggers a runoff vote instead of an instant no-lynch."""
+    print("\n=== KICH BAN 9: ngang phieu -> bo phieu phu ===")
+    names = ["R1", "R2", "R3", "R4"]
+    contexts, pages, errors = await join_all(browser, names)
+    await pages[0].click("#btnStartGame")
+    await roles_of(pages)
+    await pages[0].click("#btnEndNight")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    await pages[0].click("#btnDayVote")
+    for page in pages:
+        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    for i, page in enumerate(pages):
+        await page.locator(f".vote-btn:has-text('{names[(i + 1) % 4]}')").first.click()
+    await pages[0].wait_for_selector("#voteTally:not(.hidden)", timeout=10000)
+    banner = await pages[0].locator("#eventBanner").inner_text()
+    print("  [RESULT]", banner)
+    assert "phiếu phụ" in banner, "Tie must start a runoff"
+    await pages[0].wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    print("  [OK] Da mo vong bo phieu phu")
+    for page in pages:
+        await page.click("#btnBlankVote")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
+    print("  [OK] Ket thuc phieu phu khong co ai bi treo")
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -336,6 +411,8 @@ async def main():
         errs += await scenario_qr_invite(browser)
         errs += await scenario_avatar_picker(browser)
         errs += await scenario_no_autologin(browser)
+        errs += await scenario_chat_and_timer(browser)
+        errs += await scenario_runoff(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

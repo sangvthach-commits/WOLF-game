@@ -4,10 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ma Sói — Đêm Hội Ngheo</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/tailwind.css">
+    <link rel="stylesheet" href="/fonts.css">
     <style>
         :root {
             --bg: #050505;
@@ -106,6 +104,32 @@
         .avatar-choice:hover { border-color: var(--blood); background: rgba(139, 0, 0, 0.12); }
         .avatar-choice:active { transform: scale(0.94); }
         .avatar-choice.selected { border-color: var(--gold); background: rgba(212, 168, 67, 0.12); box-shadow: 0 0 0 1px var(--gold) inset; }
+
+        .badge-wolf { background: rgba(139, 0, 0, 0.2); color: var(--blood-bright); border-color: rgba(139, 0, 0, 0.3); }
+        .badge-special { background: rgba(212, 168, 67, 0.2); color: var(--gold); border-color: rgba(212, 168, 67, 0.3); }
+        .badge-villager { background: var(--border); color: var(--muted); border-color: var(--border); }
+
+        .chat-log { max-height: 10rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.35rem; }
+        .chat-msg { font-size: 0.8125rem; line-height: 1.45; border-left: 2px solid var(--border); padding: 0.2rem 0.5rem; }
+        .chat-msg.wolf { border-left-color: var(--blood); }
+        .chat-msg.day { border-left-color: var(--gold); }
+        .chat-tab { font-size: 0.7rem; padding: 0.2rem 0.6rem; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+        .chat-tab.active { border-color: var(--gold); color: var(--gold); }
+        .chat-tab:disabled { opacity: 0.4; cursor: not-allowed; }
+        .roster-chip { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.75rem; padding: 0.25rem 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--bg-card); }
+        .roster-chip.dead { opacity: 0.45; text-decoration: line-through; }
+        .roster-chip.me { border-color: var(--blood); }
+        .potion-chip { font-size: 0.75rem; padding: 0.25rem 0.6rem; border: 1px solid var(--gold); border-radius: 999px; color: var(--gold); }
+        .potion-chip.used { border-color: var(--border); color: var(--muted); text-decoration: line-through; }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
 
         .player-item {
             background: var(--bg-card);
@@ -231,11 +255,15 @@
         <section id="screen-game" class="screen space-y-6">
             <div id="phaseStrip" class="phase-strip">
                 <span><span class="phase-dot"></span><span id="phaseLabel">ĐÊM</span></span>
-                <span class="flex items-center gap-3"><span id="phaseDay">Ngày 1</span><span id="myAvatarChip" class="text-lg leading-none" aria-hidden="true">🧑‍🌾</span></span>
+                <span class="flex items-center gap-3"><span id="phaseTimer" class="tabular-nums text-[var(--gold)]"></span><span id="phaseDay">Ngày 1</span><span id="myAvatarChip" class="text-lg leading-none" aria-hidden="true">🧑‍🌾</span></span>
             </div>
 
             <div id="eventBanner" class="event-banner hidden"></div>
             <div id="deadBanner" class="event-banner hidden"></div>
+
+            <div id="gameRoster" class="flex flex-wrap gap-2"></div>
+            <div id="potionStatus" class="hidden gap-2"></div>
+            <div id="seerNotes" class="hidden space-y-1 border-t border-[var(--border)] pt-3 text-xs"></div>
 
             <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden"
                 style="background: linear-gradient(160deg, #0D0D0D 0%, #050505 100%);">
@@ -297,6 +325,26 @@
             <button id="btnDayVote" onclick="startVoting()" class="btn-gold w-full py-4 rounded-2xl text-base hidden">
                 MỞ PHIẾU BẦU
             </button>
+            <p id="voteProgress" class="text-center text-xs text-[var(--muted)] hidden"></p>
+
+            <div id="voteTally" class="hidden border-t border-[var(--border)] pt-3 space-y-1 text-sm"></div>
+
+            <section id="chatPanel" class="border-t border-[var(--border)] pt-4 space-y-2">
+                <header class="flex items-center justify-between gap-2">
+                    <h4 class="font-display text-sm font-black tracking-wider text-[var(--gold)]">LỜI THẦN THOẢI</h4>
+                    <div class="flex gap-1">
+                        <button id="tabDay" onclick="setChatChannel('day')" class="chat-tab active">Làng</button>
+                        <button id="tabWolf" onclick="setChatChannel('wolf')" class="chat-tab hidden">Bầy sói</button>
+                    </div>
+                </header>
+                <div id="chatLog" class="chat-log"></div>
+                <p id="chatHint" class="text-[11px] text-[var(--muted)]"></p>
+                <div class="flex gap-2">
+                    <input id="chatInput" type="text" maxlength="200" placeholder="Nói điều gì đó..."
+                        class="input-field flex-1 px-4 py-3 rounded-xl text-sm" onkeydown="if (event.key === 'Enter') sendChat()">
+                    <button onclick="sendChat()" class="btn-secondary px-4 py-3 rounded-xl text-sm">Gửi</button>
+                </div>
+            </section>
         </section>
 
         <!-- SCREEN 4: GAME OVER -->
@@ -318,8 +366,9 @@
 
     </main>
 
-    <footer class="mt-10 mb-4 text-center">
+    <footer class="mt-10 mb-4 text-center space-y-2">
         <p class="text-[10px] uppercase tracking-widest text-[var(--muted)] font-medium">MA SÓI WEB • DÀNH CHO BẠN BÈ</p>
+        <button id="btnSound" onclick="toggleSound()" class="text-[11px] text-[var(--muted)] underline underline-offset-4 hover:text-[var(--gold)]">🔇 Bật âm thanh</button>
     </footer>
 
     <div id="qrModal" class="modal-overlay" onclick="if (event.target === this) closeQR()">

@@ -6,6 +6,12 @@ const path = require('path');
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+const TIMING = {
+    night: Number(process.env.NIGHT_MS || 90000),
+    day: Number(process.env.DAY_MS || 120000),
+    vote: Number(process.env.VOTE_MS || 60000)
+};
+
 const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
 const DEFAULT_AVATAR = '🧑‍🌾';
 const safeAvatar = value => AVATARS.has(value) ? value : DEFAULT_AVATAR;
@@ -22,6 +28,10 @@ let continueAfterHunter = null;
 let lastProtected = null;
 let winner = null;
 let emptyTimer = null;
+let phaseDeadline = null;
+let phaseTimer = null;
+let chatHistory = [];
+let runoff = null;
 
 const alive = () => players.filter(p => p.isAlive);
 const wolves = () => alive().filter(p => p.role === 'Ma Sói');
@@ -43,8 +53,43 @@ function emitPlayers() {
 }
 
 function emitState() {
-    io.emit('gameState', { phase, day, winner });
+    io.emit('gameState', {
+        phase, day, winner,
+        deadline: phaseDeadline,
+        lastProtectedName: findPlayer(lastProtected) ? findPlayer(lastProtected).name : null
+    });
     emitPlayers();
+}
+
+function clearPhaseTimer() {
+    if (phaseTimer) clearTimeout(phaseTimer);
+    phaseTimer = null;
+    phaseDeadline = null;
+}
+
+function startPhaseTimer(ms, onExpire) {
+    clearPhaseTimer();
+    phaseDeadline = Date.now() + ms;
+    io.emit('phaseDeadline', { deadline: phaseDeadline, phase });
+    phaseTimer = setTimeout(() => {
+        phaseTimer = null;
+        onExpire();
+    }, ms);
+}
+
+function sendPotionStatus(witch) {
+    if (witch && witch.socketId) io.to(witch.socketId).emit('potionStatus', { ...witch.potions });
+}
+
+function pushChat(entry) {
+    chatHistory.push(entry);
+    if (chatHistory.length > 80) chatHistory.shift();
+}
+
+function sendChatHistory(socket, p) {
+    const history = chatHistory.filter(m =>
+        m.channel === 'day' || (m.channel === 'wolf' && p && p.role === 'Ma Sói' && p.isAlive));
+    socket.emit('chatHistory', history);
 }
 
 function clearEmptyTimer() {
@@ -54,6 +99,9 @@ function clearEmptyTimer() {
 // Ván bỏ dở mà không còn ai ở lại thì mở lại phòng sau 60 giây.
 function hardReset() {
     clearEmptyTimer();
+    clearPhaseTimer();
+    chatHistory = [];
+    runoff = null;
     players = [];
     phase = 'lobby';
     day = 0;
@@ -97,6 +145,8 @@ function endGame(result) {
     winner = result;
     phase = 'over';
     votingOpen = false;
+    runoff = null;
+    clearPhaseTimer();
     io.emit('gameOver', {
         winner,
         roles: players.map(p => ({
@@ -216,26 +266,75 @@ function resolveNight() {
         phase = 'day';
         night = null;
         io.emit('nightSummary', { victim: victim ? victim.name : null, noKill: !!max });
+        sendPotionStatus(players.find(p => p.isAlive && p.role === 'Phù thủy'));
         emitState();
+        startPhaseTimer(TIMING.day, () => {
+            if (phase === 'day' && !votingOpen) openVoting(alive(), false);
+        });
     });
 }
 
-function resolveVote() {
+function openVoting(candidates, isRunoff) {
+    votes = {};
+    votingOpen = true;
+    runoff = isRunoff ? { candidates: candidates.map(p => p.id) } : null;
+    io.emit('startVoting', {
+        players: candidates.map(p => ({ id: p.id, name: p.name, avatar: p.avatar })),
+        runoff: isRunoff
+    });
+    startPhaseTimer(TIMING.vote, () => resolveVote(true));
+}
+
+function resolveVote(auto) {
+    clearPhaseTimer();
     votingOpen = false;
-    let counts = {};
-    Object.values(votes).forEach(t => { if (t !== '__blank__') counts[t] = (counts[t] || 0) + 1; });
+    if (auto) alive().forEach(p => { if (!votes[p.id]) votes[p.id] = '__blank__'; });
+
+    const tally = {};
+    Object.entries(votes).forEach(([voterId, target]) => {
+        if (target === '__blank__') return;
+        const targetPlayer = findPlayer(target);
+        if (!targetPlayer) return;
+        const row = tally[target] || (tally[target] = {
+            name: targetPlayer.name, avatar: targetPlayer.avatar, voters: []
+        });
+        const voter = findPlayer(voterId);
+        row.voters.push(voter ? voter.name : '?');
+    });
+
     let max = 0, top = [];
-    for (const id in counts) {
-        if (counts[id] > max) { max = counts[id]; top = [id]; }
-        else if (counts[id] === max) top.push(id);
+    Object.entries(tally).forEach(([id, row]) => {
+        if (row.voters.length > max) { max = row.voters.length; top = [id]; }
+        else if (row.voters.length === max) top.push(id);
+    });
+
+    const wasRunoff = !!runoff;
+    runoff = null;
+    const tallyRows = Object.values(tally);
+
+    // Vòng đầu ngang phiếu: chạy phiếu phụ giữa các ứng viên, không treo ai ngay.
+    if (!wasRunoff && top.length > 1 && max > 0) {
+        const candidates = top.map(id => findPlayer(id)).filter(Boolean);
+        io.emit('voteResult', {
+            name: null, role: null, lynched: false, runoff: true,
+            tally: tallyRows, candidates: candidates.map(p => p.name)
+        });
+        openVoting(candidates, true);
+        return;
     }
-    // Ngang phiếu hoặc chỉ có phiếu trắng => không ai bị treo.
+
     const victim = top.length === 1 ? findPlayer(top[0]) : null;
     if (victim && victim.isAlive) {
         killPlayer(victim, 'bị treo cổ');
-        io.emit('voteResult', { name: victim.name, role: victim.role, lynched: true });
+        io.emit('voteResult', {
+            name: victim.name, role: victim.role, lynched: true,
+            runoff: wasRunoff, tally: tallyRows
+        });
     } else {
-        io.emit('voteResult', { name: null, role: null, lynched: false });
+        io.emit('voteResult', {
+            name: null, role: null, lynched: false,
+            runoff: wasRunoff, tally: tallyRows
+        });
     }
 
     afterDeaths(() => {
@@ -245,6 +344,7 @@ function resolveVote() {
         votes = {};
         emitState();
         nightProgress();
+        startPhaseTimer(TIMING.night, () => resolveNight());
     });
 }
 
@@ -275,6 +375,8 @@ io.on('connection', (socket) => {
             existing.name = String(name).slice(0, 16);
             existing.avatar = safeAvatar(data && data.avatar);
             if (existing.role) socket.emit('roleAssigned', existing.role);
+            sendPotionStatus(existing);
+            sendChatHistory(socket, existing);
             emitPlayers();
             emitState();
             if (phase === 'night' && existing.isAlive) {
@@ -311,6 +413,7 @@ io.on('connection', (socket) => {
             disconnected: false,
             potions: { save: true, kill: true }
         });
+        sendChatHistory(socket, players[players.length - 1]);
         emitPlayers();
     });
 
@@ -342,6 +445,8 @@ io.on('connection', (socket) => {
         continueAfterHunter = null;
         lastProtected = null;
         winner = null;
+        runoff = null;
+        chatHistory = [];
         day = 1;
         phase = 'night';
         night = { wolfVotes: {}, protect: null, seer: null, witch: null, done: {} };
@@ -352,8 +457,10 @@ io.on('connection', (socket) => {
         wolves().forEach(w => {
             if (w.socketId) io.to(w.socketId).emit('wolfCompanions', wolves().map(x => ({ id: x.id, name: x.name })));
         });
+        sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
         emitState();
         nightProgress();
+        startPhaseTimer(TIMING.night, () => resolveNight());
     });
 
     // --- Hành động ban đêm ---
@@ -370,7 +477,7 @@ io.on('connection', (socket) => {
         } else if (type === 'seer' && p.role === 'Tiên tri' && target && target.isAlive && target.id !== p.id) {
             night.seer = target.id;
             night.done[p.id] = true;
-            socket.emit('seerResult', { name: target.name, isWolf: target.role === 'Ma Sói' });
+            socket.emit('seerResult', { name: target.name, isWolf: target.role === 'Ma Sói', day });
         } else if (type === 'protect' && p.role === 'Bảo vệ' && target && target.isAlive) {
             if (lastProtected && target.id === lastProtected) {
                 socket.emit('errorMsg', 'Không được bảo vệ cùng người hai đêm liên tiếp.');
@@ -420,12 +527,28 @@ io.on('connection', (socket) => {
         resumeAfterHunter();
     });
 
+    // --- Trò chuyện trong ván ---
+    socket.on('chat', (payload) => {
+        const p = playerFromSocket(socket);
+        if (!p || !p.isAlive) return;
+        const text = String(payload && payload.text ? payload.text : '').trim().slice(0, 200);
+        const channel = payload && payload.channel;
+        if (!text) return;
+        if (channel === 'day' && phase === 'day') {
+            const msg = { channel, day, name: p.name, avatar: p.avatar || DEFAULT_AVATAR, text };
+            pushChat(msg);
+            io.emit('chatMessage', msg);
+        } else if (channel === 'wolf' && phase === 'night' && p.role === 'Ma Sói') {
+            const msg = { channel, day, name: p.name, avatar: p.avatar || DEFAULT_AVATAR, text };
+            pushChat(msg);
+            wolves().forEach(w => { if (w.socketId) io.to(w.socketId).emit('chatMessage', msg); });
+        }
+    });
+
     // --- Ban ngày ---
     socket.on('startVoting', () => {
         if (!requireHost(socket) || phase !== 'day' || votingOpen) return;
-        votes = {};
-        votingOpen = true;
-        io.emit('startVoting', alive().map(p => ({ id: p.id, name: p.name })));
+        openVoting(alive(), false);
     });
 
     socket.on('submitVote', (targetId) => {
@@ -435,10 +558,12 @@ io.on('connection', (socket) => {
         if (targetId !== '__blank__') {
             const target = findPlayer(targetId);
             if (!target || !target.isAlive || target.id === voter.id) return;
+            if (runoff && !runoff.candidates.includes(targetId)) return;
         }
         votes[voter.id] = targetId === '__blank__' ? '__blank__' : targetId;
 
-        if (Object.keys(votes).length === alive().length) resolveVote();
+        io.emit('voteProgress', { count: Object.keys(votes).length, total: alive().length });
+        if (Object.keys(votes).length === alive().length) resolveVote(false);
     });
 
     // Người không có mặt trong ván cũ có thể mở phòng mới nếu ván đó bị bỏ dở.
@@ -450,6 +575,9 @@ io.on('connection', (socket) => {
 
     socket.on('resetToLobby', () => {
         if (!requireHost(socket) || phase !== 'over') return;
+        clearPhaseTimer();
+        chatHistory = [];
+        runoff = null;
         phase = 'lobby';
         votes = {};
         votingOpen = false;
