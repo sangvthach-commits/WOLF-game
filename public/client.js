@@ -9,7 +9,30 @@ if (!myId) {
     localStorage.setItem('wolf_player_id', myId);
 }
 let myName = localStorage.getItem('wolf_player_name') || '';
+const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸'];
+let myAvatar = localStorage.getItem('wolf_avatar');
+if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
 const $ = id => document.getElementById(id);
+
+function renderAvatarPicker() {
+    const grid = $('avatarGrid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    AVATARS.forEach(a => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'avatar-choice' + (a === myAvatar ? ' selected' : '');
+        b.textContent = a;
+        b.title = a;
+        b.onclick = () => {
+            myAvatar = a;
+            localStorage.setItem('wolf_avatar', a);
+            renderAvatarPicker();
+        };
+        grid.appendChild(b);
+    });
+}
+renderAvatarPicker();
 
 const roleDetails = {
     'Ma Sói': {
@@ -133,7 +156,7 @@ function joinGame() {
     if (!name) { alert('Vui lòng nhập tên của bạn!'); return; }
     myName = name;
     localStorage.setItem('wolf_player_name', name);
-    if (socket.connected) socket.emit('join', { name: myName, id: myId });
+    if (socket.connected) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
     switchScreen('screen-lobby');
 }
 
@@ -157,12 +180,12 @@ function nightAction(type, target, choice) {
 }
 
 socket.on('connect', () => {
-    if (myName) socket.emit('join', { name: myName, id: myId });
+    if (myName) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
 });
 
 function forceNewGame() {
     socket.emit('forceReset');
-    if (myName) socket.emit('join', { name: myName, id: myId });
+    if (myName) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
 }
 
 socket.on('errorMsg', (msg) => {
@@ -191,7 +214,7 @@ socket.on('updatePlayerList', (list) => {
         li.className = 'player-item px-4 py-3 flex items-center justify-between gap-2'
             + (p.id === myId ? ' ring-1 ring-inset ring-[var(--blood)]' : '')
             + (p.isAlive ? '' : ' opacity-50');
-        const nameHtml = `<span class="font-medium text-sm ${p.isAlive ? (p.id === myId ? 'text-[var(--blood-bright)]' : 'text-[var(--ink)]') : 'text-[var(--muted)] line-through'}">${p.name}</span>`;
+        const nameHtml = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg leading-none" aria-hidden="true">${p.avatar || AVATARS[0]}</span><span class="font-medium text-sm truncate ${p.isAlive ? (p.id === myId ? 'text-[var(--blood-bright)]' : 'text-[var(--ink)]') : 'text-[var(--muted)] line-through'}">${p.name}</span></span>`;
         const badges = [
             p.isAlive ? '' : `<span class="text-xs">💀 ${p.role || ''}</span>`,
             p.isHost ? '<span class="badge-host px-2 py-0.5 rounded">CHỦ PHÒNG</span>' : '',
@@ -218,6 +241,7 @@ socket.on('gameState', (state) => {
     const inGame = ['night', 'day', 'over'].includes(gamePhase);
     $('phaseLabel').textContent = gamePhase === 'night' ? 'ĐÊM' : gamePhase === 'day' ? 'BAN NGÀY' : gamePhase === 'over' ? 'KẾT THÚC' : '';
     $('phaseDay').textContent = state.day > 0 ? `Ngày ${state.day}` : '';
+    $('myAvatarChip').textContent = myAvatar;
     $('phaseStrip').className = `phase-strip ${gamePhase === 'night' ? 'phase-night' : gamePhase === 'day' ? 'phase-day' : ''}`;
 
     if (gamePhase === 'lobby') {
@@ -256,6 +280,7 @@ socket.on('gameState', (state) => {
 socket.on('roleAssigned', (role) => {
     myRole = role;
     amDead = false;
+    $('myAvatarChip').textContent = myAvatar;
     switchScreen('screen-game');
     renderRoleCard(role);
 });
@@ -353,7 +378,7 @@ socket.on('gameOver', ({ winner, roles }) => {
     roles.forEach(p => {
         const row = document.createElement('li');
         row.className = 'flex items-center justify-between py-2 border-b border-[var(--border)] text-sm';
-        row.innerHTML = `<span class="${p.isHost ? 'text-[var(--gold)]' : 'text-[var(--ink)]'}">${p.name}${p.isHost ? ' · chủ phòng' : ''}</span><span class="text-[var(--muted)]">${p.role}</span>`;
+        row.innerHTML = `<span class="${p.isHost ? 'text-[var(--gold)]' : 'text-[var(--ink)]'}"><span class="text-base mr-2" aria-hidden="true">${p.avatar || AVATARS[0]}</span>${p.name}${p.isHost ? ' · chủ phòng' : ''}</span><span class="text-[var(--muted)]">${p.role}</span>`;
         list.appendChild(row);
     });
     $('hunterPanel').classList.add('hidden');

@@ -91,6 +91,22 @@
         .input-field:focus { border-color: var(--blood); box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.15); outline: none; }
         .input-field::placeholder { color: var(--muted); }
 
+        .avatar-choice {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            line-height: 1;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+        }
+        .avatar-choice:hover { border-color: var(--blood); background: rgba(139, 0, 0, 0.12); }
+        .avatar-choice:active { transform: scale(0.94); }
+        .avatar-choice.selected { border-color: var(--gold); background: rgba(212, 168, 67, 0.12); box-shadow: 0 0 0 1px var(--gold) inset; }
+
         .player-item {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -171,6 +187,10 @@
                 <label for="username" class="block text-left text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Danh xưng của ngươi</label>
                 <input type="text" id="username" maxlength="16" placeholder="Nhập tên..."
                     class="input-field w-full px-5 py-4 text-base rounded-2xl" autocomplete="off" spellcheck="false">
+                <div class="space-y-2">
+                    <label class="block text-left text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Chọn mặt nạ của ngươi</label>
+                    <div id="avatarGrid" class="grid grid-cols-5 gap-2"></div>
+                </div>
                 <button onclick="joinGame()" class="btn-primary w-full py-4 rounded-2xl text-base">
                     Bước Vào Làng
                 </button>
@@ -211,7 +231,7 @@
         <section id="screen-game" class="screen space-y-6">
             <div id="phaseStrip" class="phase-strip">
                 <span><span class="phase-dot"></span><span id="phaseLabel">ĐÊM</span></span>
-                <span id="phaseDay">Ngày 1</span>
+                <span class="flex items-center gap-3"><span id="phaseDay">Ngày 1</span><span id="myAvatarChip" class="text-lg leading-none" aria-hidden="true">🧑‍🌾</span></span>
             </div>
 
             <div id="eventBanner" class="event-banner hidden"></div>

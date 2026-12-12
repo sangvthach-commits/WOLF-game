@@ -14,7 +14,7 @@ from playwright.async_api import async_playwright
 BASE_URL = os.environ.get('WOLF_TEST_URL', 'https://wolf-game-47vj.onrender.com/')
 
 
-async def join_all(browser, names):
+async def join_all(browser, names, avatars=None):
     contexts, pages, errors = [], [], []
     for name in names:
         ctx = await browser.new_context(viewport={"width": 390, "height": 844})
@@ -28,6 +28,8 @@ async def join_all(browser, names):
         await page.wait_for_load_state("networkidle", timeout=60000)
         await page.wait_for_function("socket.connected", timeout=15000)
         await page.fill("#username", name)
+        if avatars and name in avatars:
+            await page.locator("#avatarGrid button").filter(has_text=avatars[name]).first.click()
         await page.click("#screen-login button.btn-primary")
         await page.wait_for_selector("#screen-lobby.active", timeout=10000)
     await pages[0].wait_for_selector(f"#playerCount:has-text('{len(names)}/15')", timeout=10000)
@@ -261,6 +263,25 @@ async def scenario_qr_invite(browser):
     return errors
 
 
+async def scenario_avatar_picker(browser):
+    """Avatar chosen on the name screen propagates to lobby, game and reveal."""
+    print("\n=== KICH BAN 6: chon avatar o man hinh dat ten ===")
+    names = ["AvA", "AvB", "AvC"]
+    contexts, pages, errors = await join_all(browser, names, {"AvA": "🧙"})
+    await pages[0].wait_for_selector("#playerList li:has-text('🧙')", timeout=5000)
+    print("  [OK] Phong cho hien avatar cua host")
+    await pages[0].click("#btnStartGame")
+    await roles_of(pages)
+    host_chip = await pages[0].locator("#myAvatarChip").inner_text()
+    guest_chip = await pages[1].locator("#myAvatarChip").inner_text()
+    print("  [OK] Avatar trong game:", host_chip, "/", guest_chip)
+    assert host_chip == "🧙" and guest_chip == "🧑‍🌾", "Selected avatar must show in game"
+    for c in contexts:
+        await c.close()
+    await asyncio.sleep(1)
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -271,6 +292,7 @@ async def main():
         errs += await scenario_witch_hunter(browser)
         errs += await scenario_stale_game_reset(browser)
         errs += await scenario_qr_invite(browser)
+        errs += await scenario_avatar_picker(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

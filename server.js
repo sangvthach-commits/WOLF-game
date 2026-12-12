@@ -6,8 +6,12 @@ const path = require('path');
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
+const DEFAULT_AVATAR = '🧑‍🌾';
+const safeAvatar = value => AVATARS.has(value) ? value : DEFAULT_AVATAR;
+
 // phase: lobby -> night -> day -> night ... -> over
-let players = [];      // { id, socketId, name, role, isAlive, disconnected, potions }
+let players = [];      // { id, socketId, name, avatar, role, isAlive, disconnected, potions }
 let phase = 'lobby';
 let day = 0;
 let votes = {};
@@ -27,6 +31,7 @@ const isHost = p => !!p && players.length > 0 && players[0].id === p.id;
 const publicPlayer = p => ({
     id: p.id,
     name: p.name,
+    avatar: p.avatar || DEFAULT_AVATAR,
     isAlive: p.isAlive,
     disconnected: p.disconnected,
     isHost: isHost(p),
@@ -94,7 +99,12 @@ function endGame(result) {
     votingOpen = false;
     io.emit('gameOver', {
         winner,
-        roles: players.map(p => ({ name: p.name, role: p.role, isHost: isHost(p) }))
+        roles: players.map(p => ({
+            name: p.name,
+            avatar: p.avatar || DEFAULT_AVATAR,
+            role: p.role,
+            isHost: isHost(p)
+        }))
     });
     emitState();
 }
@@ -263,6 +273,7 @@ io.on('connection', (socket) => {
             existing.socketId = socket.id;
             existing.disconnected = false;
             existing.name = String(name).slice(0, 16);
+            existing.avatar = safeAvatar(data && data.avatar);
             if (existing.role) socket.emit('roleAssigned', existing.role);
             emitPlayers();
             emitState();
@@ -294,6 +305,7 @@ io.on('connection', (socket) => {
             id,
             socketId: socket.id,
             name: String(name).slice(0, 16),
+            avatar: safeAvatar(data && data.avatar),
             role: null,
             isAlive: true,
             disconnected: false,
