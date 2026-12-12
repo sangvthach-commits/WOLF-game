@@ -14,7 +14,20 @@ from playwright.async_api import async_playwright
 BASE_URL = os.environ.get('WOLF_TEST_URL', 'https://wolf-game-47vj.onrender.com/')
 
 
+async def clean_room(browser):
+    """Dọn phòng trước mỗi kịch bản để test không bị tab đang mở của người dùng chiếm host."""
+    ctx = await browser.new_context()
+    page = await ctx.new_page()
+    await page.goto(BASE_URL)
+    await page.wait_for_load_state("networkidle", timeout=60000)
+    await page.wait_for_function("socket.connected", timeout=15000)
+    await page.evaluate("socket.emit('forceReset')")
+    await page.wait_for_timeout(300)
+    await ctx.close()
+
+
 async def join_all(browser, names, avatars=None):
+    await clean_room(browser)
     contexts, pages, errors = [], [], []
     for name in names:
         ctx = await browser.new_context(viewport={"width": 390, "height": 844})
@@ -282,6 +295,35 @@ async def scenario_avatar_picker(browser):
     return errors
 
 
+async def scenario_no_autologin(browser):
+    """Opening the site must never auto-join; the player enters their own name."""
+    print("\n=== KICH BAN 7: khong tu dong dang nhap ===")
+    await clean_room(browser)
+    ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+    page = await ctx.new_page()
+    errors = []
+    page.on("dialog", lambda d: (errors.append(f"unexpected alert: {d.message}"), asyncio.ensure_future(d.dismiss())))
+    await page.add_init_script(
+        "localStorage.setItem('wolf_player_name', 'OldUser');"
+        "localStorage.setItem('wolf_avatar', '🧙');")
+    await page.goto(BASE_URL)
+    await page.wait_for_load_state("networkidle", timeout=60000)
+    await page.wait_for_function("socket.connected", timeout=15000)
+    await page.wait_for_timeout(1500)
+    assert await page.locator("#screen-login.active").count() == 1, "Must stay on name screen"
+    assert await page.locator("#playerCount").inner_text() == "0/15", "Must not auto-join"
+    assert await page.locator("#username").input_value() == "", "Name field must be empty"
+    print("  [OK] van dung man hinh nhap ten, khong tu vao phong")
+
+    await page.fill("#username", "NewUser")
+    await page.click("#screen-login button.btn-primary")
+    await page.wait_for_selector("#screen-lobby.active", timeout=10000)
+    await page.wait_for_selector("#playerCount:has-text('1/15')", timeout=10000)
+    print("  [OK] Sau khi tu nhap ten moi vao phong")
+    await ctx.close()
+    return errors
+
+
 async def main():
     print("BASE_URL:", BASE_URL)
     async with async_playwright() as p:
@@ -293,6 +335,7 @@ async def main():
         errs += await scenario_stale_game_reset(browser)
         errs += await scenario_qr_invite(browser)
         errs += await scenario_avatar_picker(browser)
+        errs += await scenario_no_autologin(browser)
         await browser.close()
         if errs:
             print("\n[!] Errors:")

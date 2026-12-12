@@ -8,7 +8,9 @@ if (!myId) {
         : 'p_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
     localStorage.setItem('wolf_player_id', myId);
 }
-let myName = localStorage.getItem('wolf_player_name') || '';
+// Tên chỉ tồn tại trong phiên hiện tại: mở lại trang là phải tự nhập tên.
+let myName = '';
+let hasJoined = false;
 const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸'];
 let myAvatar = localStorage.getItem('wolf_avatar');
 if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
@@ -155,7 +157,7 @@ function joinGame() {
     const name = $('username').value.trim();
     if (!name) { alert('Vui lòng nhập tên của bạn!'); return; }
     myName = name;
-    localStorage.setItem('wolf_player_name', name);
+    hasJoined = true;
     if (socket.connected) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
     switchScreen('screen-lobby');
 }
@@ -180,12 +182,14 @@ function nightAction(type, target, choice) {
 }
 
 socket.on('connect', () => {
-    if (myName) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
+    // Chỉ tự vào lại nếu người chơi đã bấm "Bước Vào Làng" trong phiên này
+    // (trường hợp rớt mạng/khóa màn hình). Mở trang mới thì luôn đứng ở màn hình tên.
+    if (hasJoined) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
 });
 
 function forceNewGame() {
     socket.emit('forceReset');
-    if (myName) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
+    if (hasJoined) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
 }
 
 socket.on('errorMsg', (msg) => {
@@ -201,6 +205,7 @@ socket.on('errorMsg', (msg) => {
 socket.on('hostChanged', () => { isHost = true; });
 
 socket.on('updatePlayerList', (list) => {
+    if (!hasJoined) return;
     const ul = $('playerList');
     ul.innerHTML = '';
     $('playerCount').textContent = `${list.length}/15`;
@@ -236,6 +241,7 @@ socket.on('updatePlayerList', (list) => {
 });
 
 socket.on('gameState', (state) => {
+    if (!hasJoined) return;
     prevPhase = gamePhase;
     gamePhase = state.phase;
     const inGame = ['night', 'day', 'over'].includes(gamePhase);
