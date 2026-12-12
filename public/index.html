@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Ma Sói — Đêm Hội Ngheo</title>
     <link rel="stylesheet" href="/tailwind.css">
+    <link rel="stylesheet" type="text/css" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
     <link rel="stylesheet" href="/fonts.css">
     <style>
         :root {
@@ -265,7 +266,7 @@
             <div id="potionStatus" class="hidden gap-2"></div>
             <div id="seerNotes" class="hidden space-y-1 border-t border-[var(--border)] pt-3 text-xs"></div>
 
-            <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden"
+            <article id="roleCard" class="relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden shadow-2xl transition-all duration-300 hover:scale-[1.02]"
                 style="background: linear-gradient(160deg, #0D0D0D 0%, #050505 100%);">
                 <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-px bg-gradient-to-r from-transparent via-[var(--blood)] to-transparent opacity-50"></div>
                 <div class="relative z-10 space-y-4">
@@ -296,14 +297,14 @@
                 <button id="btnEndNight" onclick="endNight()" class="btn-secondary w-full py-3 rounded-2xl text-sm">
                     Kết thúc đêm → Ban ngày
                 </button>
-                <button id="btnSkipHunter" onclick="socket.emit('skipHunterShot')" class="btn-secondary w-full py-3 rounded-2xl text-xs hidden">
-                    Thợ săn mất kết nối — bỏ qua cú bắn
-                </button>
             </div>
 
             <div id="hunterPanel" class="night-panel hidden space-y-4">
-                <h4 class="font-display text-lg font-black tracking-wider text-[var(--gold)]">CÚ BẮN CUỐI</h4>
-                <p class="text-sm text-[var(--muted)]">Thợ săn đã chết. Hãy bắn hạ một người trước khi trò chơi tiếp tục.</p>
+                <header class="flex items-center justify-between px-1">
+                    <h4 class="font-display text-lg font-black tracking-wider text-[var(--gold)]">CÚ BẮN CỦA THỢ SĂN</h4>
+                    <span id="hunterAmmo" class="text-xs text-[var(--muted)]">Đạn: 4/4</span>
+                </header>
+                <p class="text-sm text-[var(--muted)]">Mỗi đêm được dùng đúng 1 viên. Chọn một người để bắn hạ.</p>
                 <div id="hunterButtons" class="night-buttons"></div>
             </div>
 
@@ -392,6 +393,7 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="/qrcode.min.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
     <script src="client.js"></script>
 </body>
 </html>

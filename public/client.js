@@ -16,6 +16,20 @@ let myAvatar = localStorage.getItem('wolf_avatar');
 if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
 const $ = id => document.getElementById(id);
 
+function showNotification(msg) {
+  Toastify({
+    text: msg,
+    duration: 3000,
+    close: true,
+    gravity: "top",
+    position: "right",
+    stopOnFocus: true,
+    style: {
+      background: "linear-gradient(to right, #00b09b, #96c93d)",
+    },
+  }).showToast();
+}
+
 function renderAvatarPicker() {
     const grid = $('avatarGrid');
     if (!grid) return;
@@ -71,7 +85,7 @@ const roleDetails = {
     },
     'Thợ săn': {
         icon: '🏹',
-        desc: 'Nếu chết, bạn được bắn hạ ngay 1 người chơi khác trước khi trò chơi tiếp tục.',
+        desc: 'Có 4 viên đạn. Mỗi đêm, khi còn sống, bạn được bắn hạ 1 người chơi khác. Mỗi lần bắn dùng 1 viên.',
         cardClass: 'role-card-special',
         titleColor: 'text-[var(--gold)]',
         badgeText: 'PHE DÂN LÀNG',
@@ -96,7 +110,8 @@ let aliveCache = [];
 let wolfIds = new Set();
 let nightVictimName = null;
 let witchActed = false;
-let hunterWaitingName = null;
+let hunterBullets = 0;
+let hunterCanShoot = false;
 let nightStepRole = null;
 let deadline = null;
 let chatHistory = [];
@@ -332,7 +347,7 @@ function nightAction(type, target, choice) {
         witchActed = true;
         renderNightPanel();
     }
-    if (type === 'hunter') $('hunterPanel').classList.add('hidden');
+    if (type === 'hunter') renderHunterPanel();
 }
 
 socket.on('connect', () => {
@@ -406,7 +421,10 @@ socket.on('gameState', (state) => {
     if (gamePhase === 'day' && chatChannel === 'wolf') chatChannel = 'day';
     if (gamePhase === 'night' && myRole === 'Ma Sói' && chatChannel === 'day') chatChannel = 'wolf';
     setChatChannel(chatChannel);
-    if (prevPhase !== gamePhase && (gamePhase === 'night' || gamePhase === 'day')) beep(gamePhase);
+    if (prevPhase !== gamePhase && (gamePhase === 'night' || gamePhase === 'day')) {
+        beep(gamePhase);
+        showNotification(`Bắt đầu pha: ${gamePhase === 'night' ? 'Đêm' : 'Ban Ngày'}`);
+    }
     const inGame = ['night', 'day', 'over'].includes(gamePhase);
     $('phaseLabel').textContent = gamePhase === 'night' ? 'ĐÊM' : gamePhase === 'day' ? 'BAN NGÀY' : gamePhase === 'over' ? 'KẾT THÚC' : '';
     $('phaseDay').textContent = state.day > 0 ? `Ngày ${state.day}` : '';
@@ -423,18 +441,13 @@ socket.on('gameState', (state) => {
     if (gamePhase === 'night' && prevPhase !== 'night') {
         witchActed = false;
         nightVictimName = null;
-        hunterWaitingName = null;
         $('nightExtra').innerHTML = '';
-        $('btnSkipHunter').classList.add('hidden');
         $('nightHostControls').classList.toggle('hidden', !(isHost && !amDead));
         $('voteTally').classList.add('hidden');
         $('voteProgress').classList.add('hidden');
     }
     if (gamePhase !== 'night') $('nightPanel').classList.add('hidden');
-    if (gamePhase !== 'over') {
-        hunterWaitingName = null;
-        $('btnSkipHunter').classList.add('hidden');
-    }
+    renderHunterPanel();
     if (gamePhase !== 'day') {
         $('btnDayVote').classList.add('hidden');
         $('votingArea').classList.add('hidden');
@@ -460,6 +473,7 @@ socket.on('roleAssigned', (role) => {
     if (role !== 'Ma Sói' && chatChannel === 'wolf') setChatChannel('day');
     renderSeerNotes();
     renderPotions();
+    renderHunterPanel();
     switchScreen('screen-game');
     renderRoleCard(role);
 });
@@ -475,6 +489,7 @@ socket.on('nightStep', ({ role, label, index, total }) => {
     $('btnEndNight').textContent = label || 'Giải quyết đêm';
     $('nightStepLabel').textContent = role ? `${index}/${total} — ${role}` : '';
     renderNightPanel();
+    renderHunterPanel();
 });
 
 socket.on('phaseDeadline', ({ deadline: value }) => setDeadline(value));
@@ -524,27 +539,36 @@ socket.on('playerDied', ({ name, role, reason }) => {
     beep('death');
 });
 
-socket.on('hunterPrompt', () => {
-    // Thợ săn đã chết vẫn phải được bắn — đây là năng lực của vai trò này.
-    if (!$('screen-game').classList.contains('active')) switchScreen('screen-game');
+socket.on('hunterStatus', ({ bullets, canShoot }) => {
+    hunterBullets = bullets || 0;
+    hunterCanShoot = !!canShoot;
+    renderHunterPanel();
+});
+
+function renderHunterPanel() {
+    const panel = $('hunterPanel');
+    if (!panel) return;
+    const visible = myRole === 'Thợ săn' && gamePhase === 'night'
+        && nightStepRole === 'Thợ săn' && !amDead;
+    panel.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    $('hunterAmmo').textContent = `Đạn: ${hunterBullets}/4`;
     const box = $('hunterButtons');
     box.innerHTML = '';
+    if (hunterBullets <= 0) {
+        box.textContent = 'Bạn đã dùng hết 4 viên đạn.';
+        return;
+    }
     aliveCache.forEach(p => {
         if (p.id === myId) return;
         const b = document.createElement('button');
         b.className = 'action-btn';
         b.textContent = `Bắn ${p.name}`;
-        b.onclick = () => { socket.emit('hunterShoot', p.id); $('hunterPanel').classList.add('hidden'); };
+        b.onclick = () => nightAction('hunter', p.id);
         box.appendChild(b);
     });
-    $('hunterPanel').classList.remove('hidden');
-});
-
-socket.on('hunterWaiting', ({ name }) => {
-    hunterWaitingName = name;
-    showBanner(`Thợ săn ${name} đang chọn người bắn...`, 'gold');
-    $('btnSkipHunter').classList.toggle('hidden', !isHost);
-});
+}
 
 socket.on('startVoting', (payload) => {
     const data = Array.isArray(payload) ? { players: payload, runoff: false } : (payload || {});
@@ -590,8 +614,6 @@ socket.on('voteResult', (result) => {
 socket.on('gameOver', ({ winner, roles }) => {
     $('winnerTitle').textContent = winner === 'Ma Sói' ? 'MA SÓI THẮNG' : 'DÂN LÀNG THẮNG';
     $('winnerTitle').className = `font-display text-3xl md:text-4xl font-black tracking-widest ${winner === 'Ma Sói' ? 'text-[var(--blood-bright)]' : 'text-[var(--gold)]'}`;
-    hunterWaitingName = null;
-    $('btnSkipHunter').classList.add('hidden');
     $('winnerSub').textContent = winner === 'Ma Sói'
         ? 'Bầy sói đã nuốt chửng ngôi làng.'
         : 'Ngôi làng đã sống sót qua đêm cuối cùng.';

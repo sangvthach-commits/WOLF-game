@@ -12,7 +12,7 @@ const TIMING = {
     vote: Number(process.env.VOTE_MS || 60000)
 };
 
-const NIGHT_ORDER = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy'];
+const NIGHT_ORDER = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy', 'Thợ săn'];
 
 const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
 const DEFAULT_AVATAR = '🧑‍🌾';
@@ -25,8 +25,6 @@ let day = 0;
 let votes = {};
 let votingOpen = false;
 let night = null;
-let hunterPending = null;
-let continueAfterHunter = null;
 let lastProtected = null;
 let winner = null;
 let emptyTimer = null;
@@ -110,8 +108,6 @@ function hardReset() {
     votes = {};
     votingOpen = false;
     night = null;
-    hunterPending = null;
-    continueAfterHunter = null;
     lastProtected = null;
     winner = null;
     emitState();
@@ -176,34 +172,22 @@ function killPlayer(p, reason) {
             io.emit('updatePlayerList', players.map(publicPlayer));
         }
     }
-    if (p.role === 'Thợ săn') {
-        hunterPending = { shooter: p, reason };
-    }
 }
 
-// Chuyển tiếp sau khi xử lý tử vong: ưu tiên cú bắn của Thợ săn, rồi mới kiểm tra thắng/thua.
+// Kiểm tra điều kiện thắng rồi mới chuyển pha tiếp theo.
 function afterDeaths(next) {
     const result = checkWin();
     if (result) { endGame(result); return; }
-    if (hunterPending) {
-        io.emit('hunterWaiting', { name: hunterPending.shooter.name });
-        if (hunterPending.shooter.socketId) {
-            io.to(hunterPending.shooter.socketId).emit('hunterPrompt', { reason: hunterPending.reason });
-        }
-        continueAfterHunter = next;
-        return;
-    }
     next();
 }
 
-function resumeAfterHunter() {
-    const next = continueAfterHunter;
-    hunterPending = null;
-    continueAfterHunter = null;
-    if (!next) return;
-    const result = checkWin();
-    if (result) { endGame(result); return; }
-    next();
+function sendHunterStatus(hunter) {
+    if (!hunter || !hunter.socketId) return;
+    io.to(hunter.socketId).emit('hunterStatus', {
+        bullets: hunter.bullets,
+        readyDay: hunter.nextShotDay,
+        canShoot: hunter.bullets > 0 && day >= hunter.nextShotDay
+    });
 }
 
 function nightProgress() {
@@ -279,12 +263,15 @@ function resolveNight() {
     if (night.protect) lastProtected = night.protect;
     if (victim) killPlayer(victim, 'bị Ma Sói cắn');
     if (poisoned && poisoned.isAlive) killPlayer(poisoned, 'bị Phù thủy đầu độc');
+    const shot = findPlayer(night.hunterShot);
+    if (shot && shot.isAlive) killPlayer(shot, 'bị Thợ săn bắn hạ');
 
     afterDeaths(() => {
         phase = 'day';
         night = null;
         io.emit('nightSummary', { victim: victim ? victim.name : null, noKill: !!max });
         sendPotionStatus(players.find(p => p.isAlive && p.role === 'Phù thủy'));
+        sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
         startPhaseTimer(TIMING.day, () => {
             if (phase === 'day' && !votingOpen) openVoting(alive(), false);
@@ -359,7 +346,7 @@ function resolveVote(auto) {
         day++;
         phase = 'night';
         night = {
-            wolfVotes: {}, protect: null, seer: null, witch: null, done: {},
+            wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
             step: 0,
             order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
         };
@@ -399,6 +386,7 @@ io.on('connection', (socket) => {
             existing.avatar = safeAvatar(data && data.avatar);
             if (existing.role) socket.emit('roleAssigned', existing.role);
             sendPotionStatus(existing);
+            sendHunterStatus(existing);
             sendChatHistory(socket, existing);
             emitPlayers();
             emitState();
@@ -408,9 +396,7 @@ io.on('connection', (socket) => {
                 if (existing.role === 'Ma Sói') {
                     socket.emit('wolfCompanions', wolves().map(w => ({ id: w.id, name: w.name })));
                 }
-                if (hunterPending && hunterPending.shooter.id === existing.id) {
-                    socket.emit('hunterPrompt', { reason: hunterPending.reason });
-                }
+                if (existing.role === 'Thợ săn') sendHunterStatus(existing);
             }
             return;
         }
@@ -436,7 +422,8 @@ io.on('connection', (socket) => {
             role: null,
             isAlive: true,
             disconnected: false,
-            potions: { save: true, kill: true }
+            potions: { save: true, kill: true },
+            bullets: 0
         });
         sendChatHistory(socket, players[players.length - 1]);
         emitPlayers();
@@ -462,12 +449,11 @@ io.on('connection', (socket) => {
             p.role = roles[i] || 'Dân thường';
             p.isAlive = true;
             p.potions = { save: true, kill: true };
+            p.bullets = p.role === 'Thợ săn' ? 4 : 0;
         });
 
         votes = {};
         votingOpen = false;
-        hunterPending = null;
-        continueAfterHunter = null;
         lastProtected = null;
         winner = null;
         runoff = null;
@@ -475,7 +461,7 @@ io.on('connection', (socket) => {
         day = 1;
         phase = 'night';
         night = {
-            wolfVotes: {}, protect: null, seer: null, witch: null, done: {},
+            wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
             step: 0,
             order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
         };
@@ -487,6 +473,7 @@ io.on('connection', (socket) => {
             if (w.socketId) io.to(w.socketId).emit('wolfCompanions', wolves().map(x => ({ id: x.id, name: x.name })));
         });
         sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
+        sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
         nightProgress();
         emitNightStep();
@@ -500,6 +487,10 @@ io.on('connection', (socket) => {
         const expectedRole = night.order[night.step];
         if (!expectedRole || p.role !== expectedRole) {
             socket.emit('errorMsg', `Chưa đến lượt của ${p.role}. Đang chờ ${expectedRole || 'kết thúc đêm'}.`);
+            return;
+        }
+        if (night.done[p.id]) {
+            socket.emit('errorMsg', 'Bạn đã hành động xong trong đêm nay.');
             return;
         }
         const target = action && action.target ? findPlayer(action.target) : null;
@@ -532,6 +523,11 @@ io.on('connection', (socket) => {
                 night.witch = null;
                 night.done[p.id] = true;
             }
+        } else if (type === 'hunter' && p.role === 'Thợ săn' && target && target.isAlive && target.id !== p.id && p.bullets > 0) {
+            night.hunterShot = target.id;
+            p.bullets--;
+            night.done[p.id] = true;
+            sendHunterStatus(p);
         } else if (type === 'skip') {
             night.done[p.id] = true;
         }
@@ -540,33 +536,15 @@ io.on('connection', (socket) => {
 
     socket.on('endNight', () => {
         if (!requireHost(socket) || phase !== 'night' || !night) return;
-        if (night.step < night.order.length - 1) {
-            night.step++;
+        if (night.step < night.order.length) {
+            console.log('Advancing night step to:', night.step + 1);
+        night.step++;
             updateWitchVictim();
             emitNightStep();
             nightProgress();
         } else {
             resolveNight();
         }
-    });
-
-    // --- Thợ săn bắn sau khi chết ---
-    socket.on('hunterShoot', (targetId) => {
-        if (!hunterPending) return;
-        const shooter = hunterPending.shooter;
-        if (shooter.socketId !== socket.id) return;
-        const target = findPlayer(targetId);
-        if (target && target.isAlive && target.id !== shooter.id) {
-            killPlayer(target, 'bị Thợ săn bắn hạ');
-        }
-        resumeAfterHunter();
-    });
-
-    socket.on('skipHunterShot', () => {
-        if (!hunterPending) return;
-        const p = playerFromSocket(socket);
-        if (!p || (!isHost(p) && p.id !== hunterPending.shooter.id)) return;
-        resumeAfterHunter();
     });
 
     // --- Trò chuyện trong ván ---
@@ -624,8 +602,6 @@ io.on('connection', (socket) => {
         votes = {};
         votingOpen = false;
         night = null;
-        hunterPending = null;
-        continueAfterHunter = null;
         lastProtected = null;
         winner = null;
         day = 0;
@@ -633,6 +609,7 @@ io.on('connection', (socket) => {
             p.role = null;
             p.isAlive = true;
             p.potions = { save: true, kill: true };
+            p.bullets = p.role === 'Thợ săn' ? 4 : 0;
         });
         emitState();
     });

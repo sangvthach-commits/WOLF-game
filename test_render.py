@@ -216,55 +216,66 @@ async def scenario_night_kill(browser):
 
 
 async def scenario_witch_hunter(browser):
-    """11 players: witch saves a victim, hunter shoots a wolf after being killed."""
-    print("\n=== KICH BAN 3: 11 nguoi, phu thu cuu + tho san ban ===")
+    """11 players: witch saves, hunter shoots 1 bullet/night from 4 bullets."""
+    print("\n=== KICH BAN 3: phu thu cuu + tho san 4 vien dan ===")
     names = [f"X{i}" for i in range(1, 12)]
     contexts, pages, errors = await join_all(browser, names)
     await pages[0].click("#btnStartGame")
     roles = await roles_of(pages)
     print("  Vai tro:", list(zip(names, roles)))
-    idx = {r: i for i, r in enumerate(roles)}
+    idx = {}
+    for i, r in enumerate(roles):
+        idx.setdefault(r, i)
     wolf, witch, hunter = idx["MA SÓI"], idx["PHÙ THỦY"], idx["THỢ SĂN"]
     wolf_names = {names[i] for i, r in enumerate(roles) if r == "MA SÓI"}
 
-    # Night 1: wolf bites a non-wolf, witch saves them.
-    victim = next(n for n in names if n not in wolf_names and n != names[witch])
+    # Night 1: wolf bites, witch saves, hunter uses bullet 1.
+    victim = next(n for n in names if n not in wolf_names and n not in (names[witch], names[hunter]))
+    target1 = next(n for n in names if n not in wolf_names and n not in (victim, names[witch], names[hunter]))
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
     await advance_to_role(pages[0], "PHÙ THỦY")
     await pages[witch].wait_for_selector(f"#nightButtons .action-btn:has-text('Cứu {victim}')", timeout=5000)
     await pages[witch].locator(f"#nightButtons .action-btn:has-text('Cứu {victim}')").first.click()
-    await asyncio.sleep(0.5)  # đảm bảo hành động tới server trước lệnh kết thúc đêm
-    await finish_night(pages[0])
-    for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
-    banner = await pages[0].locator("#eventBanner").inner_text()
-    print("  [RESULT]", banner)
-    assert "không ai chết" in banner, "Witch save must cancel the kill"
-    print("  [OK] Phu thu da cuu nan nhan")
-    potions = await pages[witch].locator("#potionStatus").inner_text()
-    assert "Cứu" in potions and "Giết" in potions
-    print("  [OK] Hien thi con bình thuoc:", potions.replace("\n", " | "))
+    await advance_to_role(pages[0], "THỢ SĂN")
+    await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=5000)
+    assert "Đạn: 4/4" in await pages[hunter].locator("#hunterAmmo").inner_text()
+    await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=target1).first.click()
 
-    # Night 2: wolf bites hunter; hunter shoots back. Advance via blank-only vote.
-    await pages[0].click("#btnDayVote")
-    for page in pages:
-        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
-    for page in pages:
-        await page.click("#btnBlankVote")
-    for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
-    await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=names[hunter]).first.click()
-    await advance_to_role(pages[0], "PHÙ THỦY")
-    await pages[0].click("#btnEndNight")  # giải quyết đêm -> Thợ săn được bắn
-    await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=10000)
-    await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=names[wolf]).first.click()
+    # A second shot in the same night must be rejected.
+    await pages[hunter].evaluate("socket.emit('nightAction', {type:'hunter', target:'fake'})")
+    await pages[hunter].wait_for_timeout(300)
+    rejected = [e for e in errors if "đã hành động xong" in e]
+    assert rejected, "Only one bullet per night"
+    errors[:] = [e for e in errors if "đã hành động xong" not in e]
+    await pages[0].click("#btnEndNight")
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
     rows = await pages[0].locator("#playerList").inner_text()
-    print("  [RESULT]", rows.replace("\n", " | "))
-    assert rows.count("💀") >= 2, "Hunter must shoot after death"
-    print("  [OK] Tho san ban ha Ma Soi, tro choi tiep tuc")
-    await pages[0].screenshot(path="test_full_3.png")
+    print("  [DEBUG rows]", rows.replace("\n", " | "))
+    print("  [DEBUG banner]", await pages[0].locator("#eventBanner").inner_text())
+    assert f"{target1}💀" in rows and f"{victim}💀" not in rows
+    assert "Đạn: 3/4" in await pages[hunter].locator("#hunterAmmo").inner_text()
+    print("  [OK] Dem 1: cuu duoc nan nhan, tran 1 vien, con 3/4")
+
+    # Night 2: blank vote, then one more bullet.
+    await pages[0].click("#btnDayVote")
+    living = [pg for pg in pages if not await pg.evaluate("amDead")]
+    for page in living:
+        await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
+    for page in living:
+        await page.click("#btnBlankVote")
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'ĐÊM'", timeout=10000)
+    target2 = next(n for n in names if n not in wolf_names and n not in (victim, target1, names[witch], names[hunter]))
+    await advance_to_role(pages[0], "THỢ SĂN")
+    await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=target2).first.click()
+    await finish_night(pages[0])
+    for page in pages:
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    rows = await pages[0].locator("#playerList").inner_text()
+    assert f"{target2}💀" in rows
+    assert "Đạn: 2/4" in await pages[hunter].locator("#hunterAmmo").inner_text()
+    print("  [OK] Dem 2: them 1 vien, con 2/4")
     for c in contexts:
         await c.close()
     await asyncio.sleep(0.5)
@@ -451,10 +462,10 @@ async def scenario_night_order(browser):
     idx = {}
     for i, role in enumerate(roles):
         idx.setdefault(role, i)
-    wolf, seer, guard, witch = (idx[r] for r in ["MA SÓI", "TIÊN TRI", "BẢO VỆ", "PHÙ THỦY"])
+    wolf, seer, guard, witch, hunter = (idx[r] for r in ["MA SÓI", "TIÊN TRI", "BẢO VỆ", "PHÙ THỦY", "THỢ SĂN"])
     wolf_names = {names[i] for i, r in enumerate(roles) if r == "MA SÓI"}
 
-    assert (await pages[0].locator("#nightStepLabel").inner_text()).startswith("1/4")
+    assert (await pages[0].locator("#nightStepLabel").inner_text()).startswith("1/5")
     await pages[seer].evaluate("socket.emit('nightAction', {type:'seer', target:'fake'})")
     await pages[seer].wait_for_timeout(300)
     rejected = [e for e in errors if "Chưa đến lượt" in e]
@@ -474,7 +485,12 @@ async def scenario_night_order(browser):
     await pages[0].click("#btnEndNight")  # protect -> witch
     await pages[witch].wait_for_function("document.getElementById('nightTitle').textContent.includes('THUỐC')", timeout=5000)
     await pages[witch].locator("#nightButtons .action-btn").filter(has_text="Không dùng thuốc").first.click()
-    await pages[0].click("#btnEndNight")  # witch -> resolve
+    await advance_to_role(pages[0], "THỢ SĂN")
+    if victim != names[hunter]:
+        await pages[hunter].wait_for_selector("#hunterPanel:not(.hidden)", timeout=5000)
+        other = next(n for n in names if n not in (victim, names[hunter]))
+        await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=other).first.click()
+    await pages[0].click("#btnEndNight")  # hunter -> resolve
 
     for page in pages:
         await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
