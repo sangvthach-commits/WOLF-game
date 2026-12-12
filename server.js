@@ -576,7 +576,8 @@ io.on('connection', (socket) => {
 
     // --- Ban ngày ---
     socket.on('startVoting', () => {
-        if (!requireHost(socket) || phase !== 'day' || votingOpen) return;
+        const p = playerFromSocket(socket);
+        if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
         openVoting(alive(), false);
     });
 

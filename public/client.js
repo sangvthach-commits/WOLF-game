@@ -439,7 +439,7 @@ socket.on('gameState', (state) => {
         $('votingArea').classList.add('hidden');
     }
     if (gamePhase === 'day') {
-        $('btnDayVote').classList.toggle('hidden', !isHost || amDead);
+        $('btnDayVote').classList.toggle('hidden', amDead);
         $('btnSkipDay').classList.toggle('hidden', amDead);
     }
     $('nightHostControls').classList.toggle('hidden', !(gamePhase === 'night' && isHost && !amDead));
