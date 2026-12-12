@@ -25,6 +25,7 @@ let emptyTimer = null;
 let chatHistory = [];
 let runoff = null;
 let skipDayVotes = {};
+let startVoteVotes = {};
 
 const alive = () => players.filter(p => p.isAlive);
 const wolves = () => alive().filter(p => p.role === 'Ma Sói');
@@ -85,6 +86,8 @@ function hardReset() {
     night = null;
     lastProtected = null;
     winner = null;
+    skipDayVotes = {};
+    startVoteVotes = {};
     emitState();
 }
 
@@ -244,6 +247,7 @@ function resolveNight() {
         phase = 'day';
         night = null;
         skipDayVotes = {};
+        startVoteVotes = {};
         io.emit('nightSummary', { victim: victim ? victim.name : null, noKill: !!max });
         sendPotionStatus(players.find(p => p.isAlive && p.role === 'Phù thủy'));
         sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
@@ -254,6 +258,7 @@ function resolveNight() {
 function openVoting(candidates, isRunoff) {
     votes = {};
     votingOpen = true;
+    startVoteVotes = {};
     runoff = isRunoff ? { candidates: candidates.map(p => p.id) } : null;
     io.emit('startVoting', {
         players: candidates.map(p => ({ id: p.id, name: p.name, avatar: p.avatar })),
@@ -437,6 +442,7 @@ io.on('connection', (socket) => {
         phase = 'day';
         night = null;
         skipDayVotes = {};
+        startVoteVotes = {};
 
         players.forEach(p => {
             if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role);
@@ -578,7 +584,12 @@ io.on('connection', (socket) => {
     socket.on('startVoting', () => {
         const p = playerFromSocket(socket);
         if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
-        openVoting(alive(), false);
+        startVoteVotes[p.id] = true;
+        io.emit('startVoteProgress', { count: Object.keys(startVoteVotes).length, total: alive().length });
+        if (Object.keys(startVoteVotes).length === alive().length) {
+            startVoteVotes = {};
+            openVoting(alive(), false);
+        }
     });
 
     socket.on('submitVote', (targetId) => {

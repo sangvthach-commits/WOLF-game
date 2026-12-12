@@ -590,6 +590,11 @@ socket.on('skipDayProgress', ({ count, total }) => {
     $('voteProgress').textContent = `Đã bỏ qua ngày: ${count}/${total}`;
 });
 
+socket.on('startVoteProgress', ({ count, total }) => {
+    $('voteProgress').classList.remove('hidden');
+    $('voteProgress').textContent = `Muốn mở phiếu bầu: ${count}/${total}`;
+});
+
 socket.on('skipProgress', ({ count, total }) => {
     $('voteProgress').classList.remove('hidden');
     $('voteProgress').textContent = `Đã bỏ qua đêm: ${count}/${total}`;
