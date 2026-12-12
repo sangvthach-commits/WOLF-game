@@ -348,7 +348,8 @@ function resolveVote(auto) {
         night = {
             wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
             step: 0,
-            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
+            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r)),
+            skipVotes: {}
         };
         votes = {};
         emitState();
@@ -536,6 +537,17 @@ io.on('connection', (socket) => {
             night.done[p.id] = true;
         }
         nightProgress();
+    });
+
+
+    socket.on('skipNight', () => {
+        const p = playerFromSocket(socket);
+        if (!p || phase !== 'night' || !night || !p.isAlive) return;
+        night.skipVotes[p.id] = true;
+        io.emit('skipProgress', { count: Object.keys(night.skipVotes).length, total: alive().length });
+        if (Object.keys(night.skipVotes).length === alive().length) {
+            resolveNight();
+        }
     });
 
     socket.on('endNight', () => {

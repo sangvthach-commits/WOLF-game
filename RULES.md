@@ -1,6 +1,6 @@
 # Quy Tắc Phát Triển Dự Án Web (Project Rules)
 
-Khi phát triển, chỉnh sửa hoặc mở rộng trang web trong dự án này, bắt buộc phải tuân thủ và áp dụng các kỹ năng (skills) sau đây:
+Khi phát triển, chỉnh sửa hoặc mở rộng trang web trong dự án này,cho dù là những tính năng đơn giản bắt buộc phải tuân thủ và áp dụng các kỹ năng (skills) sau đây:
 
 ## 1. Kỹ năng `frontend-design`
 - **Mục đích**: Đảm bảo giao diện người dùng (UI) có bản sắc riêng biệt, tránh các khuôn mẫu chung chung (không dùng màu sắc, bố cục SaaS card rập khuôn).
