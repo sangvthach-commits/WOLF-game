@@ -1,251 +1,130 @@
 const socket = io();
 
-
-
-// ─Éß╗ïnh danh ß╗òn ─æß╗ïnh: l╞░u tr├¬n m├íy ─æß╗â rß╗¢t mß║íng/kh├│a m├án h├¼nh vß║½n v├áo lß║íi ─æ├║ng chß╗ù.
-
+// Định danh ổn định: lưu trên máy để rớt mạng/khóa màn hình vẫn vào lại đúng chỗ.
 let myId = localStorage.getItem('wolf_player_id');
-
 if (!myId) {
-
     myId = (typeof crypto.randomUUID === 'function')
-
         ? crypto.randomUUID()
-
         : 'p_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-
     localStorage.setItem('wolf_player_id', myId);
-
 }
-
-// T├¬n chß╗ë tß╗ôn tß║íi trong phi├¬n hiß╗çn tß║íi: mß╗ƒ lß║íi trang l├á phß║úi tß╗▒ nhß║¡p t├¬n.
-
+// Tên chỉ tồn tại trong phiên hiện tại: mở lại trang là phải tự nhập tên.
 let myName = '';
-
 let hasJoined = false;
-
-const AVATARS = ['≡ƒºæΓÇì≡ƒî╛', '≡ƒæ⌐ΓÇì≡ƒî╛', '≡ƒºö', '≡ƒæ╡', '≡ƒºÖ', '≡ƒº¥', '≡ƒò╡∩╕Å', '≡ƒºæΓÇì≡ƒÜÇ', '≡ƒñ┤', '≡ƒæ╕'];
-
+const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸'];
 let myAvatar = localStorage.getItem('wolf_avatar');
-
 if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
-
 const $ = id => document.getElementById(id);
 
-
-
 function showNotification(msg) {
-
   Toastify({
-
     text: msg,
-
     duration: 3000,
-
     close: true,
-
     gravity: "top",
-
     position: "right",
-
     stopOnFocus: true,
-
     style: {
-
       background: "linear-gradient(to right, #00b09b, #96c93d)",
-
     },
-
   }).showToast();
-
 }
-
-
 
 function renderAvatarPicker() {
-
     const grid = $('avatarGrid');
-
     if (!grid) return;
-
     grid.innerHTML = '';
-
     AVATARS.forEach(a => {
-
         const b = document.createElement('button');
-
         b.type = 'button';
-
         b.className = 'avatar-choice' + (a === myAvatar ? ' selected' : '');
-
         b.textContent = a;
-
         b.title = a;
-
         b.onclick = () => {
-
             myAvatar = a;
-
             localStorage.setItem('wolf_avatar', a);
-
             renderAvatarPicker();
-
         };
-
         grid.appendChild(b);
-
     });
-
 }
-
 renderAvatarPicker();
 
-
-
 const roleDetails = {
-
-    'Ma S├│i': {
-
-        icon: '≡ƒÉ║',
-
-        desc: 'Mß╗ùi ─æ├¬m c├╣ng ─æß╗ông bß╗ìn chß╗ìn ti├¬u diß╗çt 1 ng╞░ß╗¥i. Ban ng├áy giß║ú l├ám d├ón l├áng ─æß╗â tr├ính bß╗ï nghi ngß╗¥.',
-
-        cardClass: 'role-card-werewolf',
-
-        titleColor: 'text-[var(--blood-bright)]',
-
-        badgeText: 'PHE S├ôI',
-
-        badgeColor: 'badge-wolf'
-
+    'Ma Sói': {
+        icon: '🐺', cardClass: 'role-card-werewolf', titleColor: 'text-[#E06A6A]',
+        badgeColor: 'badge-wolf', badgeText: 'Phe Sói',
+        team: 'Bạn thuộc phe Ma Sói',
+        desc: 'Mỗi đêm, cả bầy cùng chọn một người để cắn. Nếu phe Sói bằng số dân, Sói thắng.',
+        tip: 'Mẹo: Ban ngày hãy tỏ ra bình thường, phối hợp với đồng bọn và đừng để bị nghi ngờ.'
     },
-
-    'Ti├¬n tri': {
-
-        icon: '≡ƒö«',
-
-        desc: 'Mß╗ùi ─æ├¬m kiß╗âm tra danh t├¡nh cß╗ºa 1 ng╞░ß╗¥i ─æß╗â biß║┐t hß╗ì l├á S├│i hay Ng╞░ß╗¥i.',
-
-        cardClass: 'role-card-special',
-
-        titleColor: 'text-[var(--gold)]',
-
-        badgeText: 'PHE D├éN L├ÇNG',
-
-        badgeColor: 'badge-special'
-
+    'Tiên tri': {
+        icon: '🔮', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        badgeColor: 'badge-special', badgeText: 'Phe Dân',
+        team: 'Bạn thuộc phe Dân Làng',
+        desc: 'Mỗi đêm, bạn được soi một người để biết họ là Sói hay Người.',
+        tip: 'Mẹo: Ghi nhớ kết quả soi và chia sẻ thông tin đúng lúc để dân tin bạn.'
     },
-
-    'Bß║úo vß╗ç': {
-
-        icon: '≡ƒ¢í∩╕Å',
-
-        desc: 'Mß╗ùi ─æ├¬m bß║úo vß╗ç 1 ng╞░ß╗¥i (c├│ thß╗â l├á ch├¡nh m├¼nh) khß╗Åi Ma S├│i. Kh├┤ng ─æ╞░ß╗úc bß║úo vß╗ç c├╣ng ng╞░ß╗¥i hai ─æ├¬m li├¬n tiß║┐p.',
-
-        cardClass: 'role-card-special',
-
-        titleColor: 'text-[var(--gold)]',
-
-        badgeText: 'PHE D├éN L├ÇNG',
-
-        badgeColor: 'badge-special'
-
+    'Bảo vệ': {
+        icon: '🛡️', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        badgeColor: 'badge-special', badgeText: 'Phe Dân',
+        team: 'Bạn thuộc phe Dân Làng',
+        desc: 'Mỗi đêm, bạn chọn một người để bảo vệ khỏi bị Sói cắn. Không được bảo vệ cùng một người hai đêm liên tiếp.',
+        tip: 'Mẹo: Đoán ai là mục tiêu của Sói. Bạn có thể tự bảo vệ mình khi cần.'
     },
-
-    'Ph├╣ thß╗ºy': {
-
-        icon: '≡ƒº¬',
-
-        desc: 'C├│ 2 b├¼nh thuß╗æc: Cß╗⌐u v├á Giß║┐t. Mß╗ùi b├¼nh d├╣ng 1 lß║ºn trong v├ín, tß╗æi ─æa 1 b├¼nh mß╗ùi ─æ├¬m.',
-
-        cardClass: 'role-card-special',
-
-        titleColor: 'text-[var(--gold)]',
-
-        badgeText: 'PHE D├éN L├ÇNG',
-
-        badgeColor: 'badge-special'
-
+    'Phù thủy': {
+        icon: '🧪', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        badgeColor: 'badge-special', badgeText: 'Phe Dân',
+        team: 'Bạn thuộc phe Dân Làng',
+        desc: 'Bạn có 1 bình cứu và 1 bình độc, mỗi bình dùng một lần trong cả ván.',
+        tip: 'Mẹo: Đừng vội dùng thuốc sớm. Bình cứu đúng lúc có thể lật cả ván.'
     },
-
-    'Thß╗ú s─ân': {
-
-        icon: '≡ƒÅ╣',
-
-        desc: 'C├│ 4 vi├¬n ─æß║ín. Mß╗ùi ─æ├¬m, khi c├▓n sß╗æng, bß║ín ─æ╞░ß╗úc bß║»n hß║í 1 ng╞░ß╗¥i ch╞íi kh├íc. Mß╗ùi lß║ºn bß║»n d├╣ng 1 vi├¬n.',
-
-        cardClass: 'role-card-special',
-
-        titleColor: 'text-[var(--gold)]',
-
-        badgeText: 'PHE D├éN L├ÇNG',
-
-        badgeColor: 'badge-special'
-
+    'Thợ săn': {
+        icon: '🏹', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        badgeColor: 'badge-special', badgeText: 'Phe Dân',
+        team: 'Bạn thuộc phe Dân Làng',
+        desc: 'Bạn có 4 viên đạn. Mỗi đêm có thể bắn một người (hoặc bỏ qua). Bắn trúng Sói được bắn tiếp.',
+        tip: 'Mẹo: Đừng bắn bừa. Chờ thông tin rõ rồi ra tay để không hại dân.'
     },
-
-    'D├ón th╞░ß╗¥ng': {
-
-        icon: '≡ƒºæΓÇì≡ƒî╛',
-
-        desc: 'Kh├┤ng c├│ n─âng lß╗▒c ban ─æ├¬m. Lß║»ng nghe thß║úo luß║¡n ban ng├áy ─æß╗â c├╣ng t├¼m ra Ma S├│i.',
-
-        cardClass: 'role-card-villager',
-
-        titleColor: 'text-[var(--ink)]',
-
-        badgeText: 'PHE D├éN L├ÇNG',
-
-        badgeColor: 'badge-villager'
-
-    }
-
+    'Dân thường': {
+        icon: '🧑‍🌾', cardClass: 'role-card-villager', titleColor: 'text-[#f0ece6]',
+        badgeColor: 'badge-villager', badgeText: 'Phe Dân',
+        team: 'Bạn thuộc phe Dân Làng',
+        desc: 'Bạn không có năng lực đêm, nhưng phiếu bầu và lập luận ban ngày của bạn rất quan trọng.',
+        tip: 'Mẹo: Quan sát ai im lặng, ai nói mâu thuẫn, và phối hợp với dân để tìm Sói.'
+    },
 };
 
-
-
 let myRole = null;
-
 let gamePhase = 'lobby';
-
 let prevPhase = 'lobby';
-
 let isHost = false;
-
 let amDead = false;
-
 let aliveCache = [];
-
 let wolfIds = new Set();
-
 let nightVictimName = null;
-
 let witchActed = false;
-
 let hunterBullets = 0;
-
 let hunterCanShoot = false;
-
 let nightStepRole = null;
-
 let chatHistory = [];
-
 let chatChannel = 'day';
-
 let seerNotes = [];
-
 let myPotions = { save: true, kill: true };
-
 let lastProtectedName = null;
-
 let soundOn = localStorage.getItem('wolf_sound') === '1';
-
 let audioCtx = null;
 let soundEnabled = localStorage.getItem('ww_sound') !== '0';
+function switchScreen(screenId) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    $(screenId).classList.add('active');
+}
+
 function toggleSound() {
     soundEnabled = !soundEnabled;
     localStorage.setItem('ww_sound', soundEnabled ? '1' : '0');
-    const b = $('soundBtn'); if (b) b.textContent = soundEnabled ? '🔊' : '🔇';
+    const b = $('soundBtn');
+    if (b) b.textContent = soundEnabled ? '🔊' : '🔇';
     showNotification(soundEnabled ? 'Đã bật âm thanh' : 'Đã tắt âm thanh');
 }
 function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {} }
@@ -255,6 +134,7 @@ function setConnStatus(state) {
     else if (state === 'reconnecting') { dot.className = 'inline-block w-2 h-2 rounded-full bg-yellow-400 ml-1 animate-pulse'; dot.title = 'Đang kết nối lại...'; }
     else { dot.className = 'inline-block w-2 h-2 rounded-full bg-red-500 ml-1'; dot.title = 'Mất kết nối'; }
 }
+
 let eventLog = [];
 function addEventLog(text) {
     const t = new Date();
@@ -301,63 +181,199 @@ function setActionHint(text) {
     el.classList.toggle('hidden', !text);
 }
 
-
-
-function switchScreen(screenId) {
-
-    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-
-    $(screenId).classList.add('active');
-
-}
-
-
-
 function openQR() {
-
     const url = location.href.split('#')[0];
-
     $('qrUrl').textContent = url;
-
     const box = $('qrCode');
-
     box.innerHTML = '';
-
     if (typeof QRCode === 'function') {
-
         new QRCode(box, {
-
             text: url,
-
             width: 176, height: 176,
-
             colorDark: '#050505', colorLight: '#E8E8E8',
-
             correctLevel: QRCode.CorrectLevel.M
-
         });
-
     } else {
-
         box.textContent = url;
-
     }
-
-    $('btnCopyLink').textContent = 'Sao ch├⌐p link';
-
+    $('btnCopyLink').textContent = 'Sao chép link';
     $('qrModal').classList.add('open');
-
 }
-
-
 
 function closeQR() {
-
     $('qrModal').classList.remove('open');
-
 }
 
+async function copyInviteLink() {
+    const url = location.href.split('#')[0];
+    try {
+        await navigator.clipboard.writeText(url);
+    } catch (e) {
+        const range = document.createRange();
+        range.selectNodeContents($('qrUrl'));
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+    }
+    $('btnCopyLink').textContent = 'Đã sao chép ✓';
+}
 
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQR(); });
+
+function showBanner(text, tone) {
+    const el = $('eventBanner');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `event-banner event-${tone || 'blood'}`;
+    el.classList.remove('hidden');
+    clearTimeout(showBanner._t);
+    showBanner._t = setTimeout(() => el.classList.add('hidden'), 7000);
+}
+
+function beep(kind) {
+    if (!soundEnabled && kind !== 'death') {
+        if (kind === 'night' || kind === 'day') vibrate(40);
+        return;
+    }
+    try {
+        if (kind === 'night') vibrate([40, 60, 40]);
+        else if (kind === 'death') vibrate([80, 40, 120]);
+        else vibrate(30);
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx || !soundEnabled) return;
+        audioCtx = audioCtx || new Ctx();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        const seq = kind === 'night'
+            ? [{ f: 220, t: 0, d: 0.18 }, { f: 165, t: 0.2, d: 0.28 }]
+            : kind === 'death'
+                ? [{ f: 110, t: 0, d: 0.35 }]
+                : [{ f: 440, t: 0, d: 0.12 }, { f: 660, t: 0.14, d: 0.18 }];
+        seq.forEach(n => {
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'sine';
+            o.frequency.value = n.f;
+            g.gain.setValueAtTime(0.0001, audioCtx.currentTime + n.t);
+            g.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + n.t + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + n.t + n.d);
+            o.connect(g).connect(audioCtx.destination);
+            o.start(audioCtx.currentTime + n.t);
+            o.stop(audioCtx.currentTime + n.t + n.d + 0.02);
+        });
+    } catch (_) { /* autoplay blocked */ }
+}
+
+function toggleSound() {
+    soundOn = !soundOn;
+    localStorage.setItem('wolf_sound', soundOn ? '1' : '0');
+    $('btnSound').textContent = soundOn ? '🔊 Tắt âm thanh' : '🔇 Bật âm thanh';
+    if (soundOn) beep('tap');
+}
+$('btnSound').textContent = soundOn ? '🔊 Tắt âm thanh' : '🔇 Bật âm thanh';
+
+function setChatChannel(channel) {
+    chatChannel = channel;
+    $('tabDay').classList.toggle('active', channel === 'day');
+    $('tabWolf').classList.toggle('active', channel === 'wolf');
+    $('chatHint').textContent = channel === 'wolf'
+        ? (gamePhase === 'night' ? 'Chỉ bầy sói thấy tin nhắn này.' : 'Kênh bầy sói chỉ mở ban đêm.')
+        : (gamePhase === 'day' ? 'Mọi người trong làng đều thấy.' : 'Kênh làng chỉ mở ban ngày.');
+    $('chatInput').disabled = channel === 'wolf' ? gamePhase !== 'night' : gamePhase !== 'day';
+    renderChat();
+}
+
+function sendChat() {
+    const input = $('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    socket.emit('chat', { text, channel: chatChannel });
+    input.value = '';
+}
+
+function addChat(message) {
+    chatHistory.push(message);
+    if (chatHistory.length > 80) chatHistory.shift();
+    renderChat();
+}
+
+function renderChat() {
+    const log = $('chatLog');
+    if (!log) return;
+    log.innerHTML = '';
+    chatHistory.filter(m => m.channel === chatChannel).forEach(m => {
+        const row = document.createElement('div');
+        row.className = `chat-msg ${m.channel}`;
+        row.textContent = `${m.avatar || AVATARS[0]} ${m.name}: ${m.text}`;
+        log.appendChild(row);
+    });
+    log.scrollTop = log.scrollHeight;
+}
+
+function renderRoster(list) {
+    const box = $('gameRoster');
+    if (!box) return;
+    box.innerHTML = '';
+    list.forEach(p => {
+        const chip = document.createElement('span');
+        chip.className = `roster-chip ${p.isAlive ? '' : 'dead'} ${p.id === myId ? 'me' : ''}`;
+        chip.title = `${p.name}${p.isAlive ? '' : ' — ' + p.role}`;
+        chip.textContent = `${p.avatar || AVATARS[0]} ${p.name}`;
+        box.appendChild(chip);
+    });
+}
+
+function renderSeerNotes() {
+    const box = $('seerNotes');
+    if (!box) return;
+    box.classList.toggle('hidden', myRole !== 'Tiên tri');
+    box.innerHTML = '';
+    if (myRole !== 'Tiên tri') return;
+    const label = document.createElement('p');
+    label.className = 'text-[var(--muted)]';
+    label.textContent = 'Ghi chú soi chiếu';
+    box.appendChild(label);
+    seerNotes.forEach(n => {
+        const row = document.createElement('div');
+        row.className = n.isWolf ? 'text-[var(--blood-bright)]' : 'text-[var(--gold)]';
+        row.textContent = `Ngày ${n.day}: ${n.name} — ${n.isWolf ? 'Ma Sói 🐺' : 'Người 🧑‍🌾'}`;
+        box.appendChild(row);
+    });
+}
+
+function renderPotions() {
+    const box = $('potionStatus');
+    if (!box) return;
+    box.classList.toggle('hidden', myRole !== 'Phù thủy');
+    box.classList.add('flex');
+    box.innerHTML = '';
+    if (myRole !== 'Phù thủy') return;
+    [['save', '🧪 Cứu'], ['kill', '☠️ Giết']].forEach(([key, label]) => {
+        const chip = document.createElement('span');
+        chip.className = `potion-chip${myPotions[key] ? '' : ' used'}`;
+        chip.textContent = label;
+        box.appendChild(chip);
+    });
+}
+
+function renderTally(result) {
+    const box = $('voteTally');
+    if (!box) return;
+    box.innerHTML = '';
+    const rows = (result && result.tally) || [];
+    if (!rows.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const heading = document.createElement('p');
+    heading.className = 'text-xs text-[var(--muted)]';
+    heading.textContent = result.runoff ? 'Chưa ngã — đang bỏ phiếu phụ.' : 'Bảng phiếu bầu:';
+    box.appendChild(heading);
+    rows.forEach(row => {
+        const line = document.createElement('div');
+        line.className = 'flex justify-between gap-2';
+        line.innerHTML = `<span>${row.avatar || AVATARS[0]} ${row.name}</span><span class="text-[var(--muted)]">${row.voters.join(', ') || '—'}</span>`;
+        box.appendChild(line);
+    });
+}
 
 async function copyInviteLink() {
     const url = location.href.split('#')[0];
@@ -378,329 +394,27 @@ function confirmResetLobby() {
     resetToLobby();
 }
 
-
-
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQR(); });
-
-
-
-function showBanner(text, tone) {
-
-    const el = $('eventBanner');
-
-    if (!el) return;
-
-    el.textContent = text;
-
-    el.className = `event-banner event-${tone || 'blood'}`;
-
-    el.classList.remove('hidden');
-
-    clearTimeout(showBanner._t);
-
-    showBanner._t = setTimeout(() => el.classList.add('hidden'), 7000);
-
-}
-
-
-
-function beep(kind) {
-
-    if (!soundOn) return;
-
-    if (navigator.vibrate) navigator.vibrate(kind === 'death' ? [70, 50, 70] : 30);
-
-    try {
-
-        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-
-        const osc = audioCtx.createOscillator();
-
-        const gain = audioCtx.createGain();
-
-        osc.type = 'sine';
-
-        osc.frequency.value = kind === 'death' ? 180 : kind === 'day' ? 660 : 440;
-
-        gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-
-        gain.gain.exponentialRampToValueAtTime(0.08, audioCtx.currentTime + 0.02);
-
-        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.25);
-
-        osc.connect(gain);
-
-        gain.connect(audioCtx.destination);
-
-        osc.start();
-
-        osc.stop(audioCtx.currentTime + 0.26);
-
-    } catch (e) { /* ├ém thanh l├á tuß╗│ chß╗ìn. */ }
-
-}
-
-
-
-function toggleSound() {
-
-    soundOn = !soundOn;
-
-    localStorage.setItem('wolf_sound', soundOn ? '1' : '0');
-
-    $('btnSound').textContent = soundOn ? '≡ƒöè Tß║»t ├óm thanh' : '≡ƒöç Bß║¡t ├óm thanh';
-
-    if (soundOn) beep('tap');
-
-}
-
-$('btnSound').textContent = soundOn ? '≡ƒöè Tß║»t ├óm thanh' : '≡ƒöç Bß║¡t ├óm thanh';
-
-
-
-function setChatChannel(channel) {
-
-    chatChannel = channel;
-
-    $('tabDay').classList.toggle('active', channel === 'day');
-
-    $('tabWolf').classList.toggle('active', channel === 'wolf');
-
-    $('chatHint').textContent = channel === 'wolf'
-
-        ? (gamePhase === 'night' ? 'Chß╗ë bß║ºy s├│i thß║Ñy tin nhß║»n n├áy.' : 'K├¬nh bß║ºy s├│i chß╗ë mß╗ƒ ban ─æ├¬m.')
-
-        : (gamePhase === 'day' ? 'Mß╗ìi ng╞░ß╗¥i trong l├áng ─æß╗üu thß║Ñy.' : 'K├¬nh l├áng chß╗ë mß╗ƒ ban ng├áy.');
-
-    $('chatInput').disabled = channel === 'wolf' ? gamePhase !== 'night' : gamePhase !== 'day';
-
-    renderChat();
-
-}
-
-
-
-function sendChat() {
-
-    const input = $('chatInput');
-
-    const text = input.value.trim();
-
-    if (!text) return;
-
-    socket.emit('chat', { text, channel: chatChannel });
-
-    input.value = '';
-
-}
-
-
-
-function addChat(message) {
-
-    chatHistory.push(message);
-
-    if (chatHistory.length > 80) chatHistory.shift();
-
-    renderChat();
-
-}
-
-
-
-function renderChat() {
-
-    const log = $('chatLog');
-
-    if (!log) return;
-
-    log.innerHTML = '';
-
-    chatHistory.filter(m => m.channel === chatChannel).forEach(m => {
-
-        const row = document.createElement('div');
-
-        row.className = `chat-msg ${m.channel}`;
-
-        row.textContent = `${m.avatar || AVATARS[0]} ${m.name}: ${m.text}`;
-
-        log.appendChild(row);
-
-    });
-
-    log.scrollTop = log.scrollHeight;
-
-}
-
-
-
-function renderRoster(list) {
-
-    const box = $('gameRoster');
-
-    if (!box) return;
-
-    box.innerHTML = '';
-
-    list.forEach(p => {
-
-        const chip = document.createElement('span');
-
-        chip.className = `roster-chip ${p.isAlive ? '' : 'dead'} ${p.id === myId ? 'me' : ''}`;
-
-        chip.title = `${p.name}${p.isAlive ? '' : ' ΓÇö ' + p.role}`;
-
-        chip.textContent = `${p.avatar || AVATARS[0]} ${p.name}`;
-
-        box.appendChild(chip);
-
-    });
-
-}
-
-
-
-function renderSeerNotes() {
-
-    const box = $('seerNotes');
-
-    if (!box) return;
-
-    box.classList.toggle('hidden', myRole !== 'Ti├¬n tri');
-
-    box.innerHTML = '';
-
-    if (myRole !== 'Ti├¬n tri') return;
-
-    const label = document.createElement('p');
-
-    label.className = 'text-[var(--muted)]';
-
-    label.textContent = 'Ghi ch├║ soi chiß║┐u';
-
-    box.appendChild(label);
-
-    seerNotes.forEach(n => {
-
-        const row = document.createElement('div');
-
-        row.className = n.isWolf ? 'text-[var(--blood-bright)]' : 'text-[var(--gold)]';
-
-        row.textContent = `Ng├áy ${n.day}: ${n.name} ΓÇö ${n.isWolf ? 'Ma S├│i ≡ƒÉ║' : 'Ng╞░ß╗¥i ≡ƒºæΓÇì≡ƒî╛'}`;
-
-        box.appendChild(row);
-
-    });
-
-}
-
-
-
-function renderPotions() {
-
-    const box = $('potionStatus');
-
-    if (!box) return;
-
-    box.classList.toggle('hidden', myRole !== 'Ph├╣ thß╗ºy');
-
-    box.classList.add('flex');
-
-    box.innerHTML = '';
-
-    if (myRole !== 'Ph├╣ thß╗ºy') return;
-
-    [['save', '≡ƒº¬ Cß╗⌐u'], ['kill', 'Γÿá∩╕Å Giß║┐t']].forEach(([key, label]) => {
-
-        const chip = document.createElement('span');
-
-        chip.className = `potion-chip${myPotions[key] ? '' : ' used'}`;
-
-        chip.textContent = label;
-
-        box.appendChild(chip);
-
-    });
-
-}
-
-
-
-function renderTally(result) {
-
-    const box = $('voteTally');
-
-    if (!box) return;
-
-    box.innerHTML = '';
-
-    const rows = (result && result.tally) || [];
-
-    if (!rows.length) { box.classList.add('hidden'); return; }
-
-    box.classList.remove('hidden');
-
-    const heading = document.createElement('p');
-
-    heading.className = 'text-xs text-[var(--muted)]';
-
-    heading.textContent = result.runoff ? 'Ch╞░a ng├ú ΓÇö ─æang bß╗Å phiß║┐u phß╗Ñ.' : 'Bß║úng phiß║┐u bß║ºu:';
-
-    box.appendChild(heading);
-
-    rows.forEach(row => {
-
-        const line = document.createElement('div');
-
-        line.className = 'flex justify-between gap-2';
-
-        line.innerHTML = `<span>${row.avatar || AVATARS[0]} ${row.name}</span><span class="text-[var(--muted)]">${row.voters.join(', ') || 'ΓÇö'}</span>`;
-
-        box.appendChild(line);
-
-    });
-
-}
-
-
-
 function joinGame() {
-
     const name = $('username').value.trim();
-
-    if (!name) { alert('Vui l├▓ng nhß║¡p t├¬n cß╗ºa bß║ín!'); return; }
-
+    if (!name) { alert('Vui lòng nhập tên của bạn!'); return; }
     myName = name;
-
     hasJoined = true;
-
     if (socket.connected) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
-
     switchScreen('screen-lobby');
-
 }
-
-
 
 function startGame() { socket.emit('startGame'); }
-
 function startVoting() {
     socket.emit('startVoting');
     const b = $('btnDayVote'); if (b) { b.disabled = true; b.textContent = 'ĐÃ BẤM MỞ PHIẾU...'; }
     setActionHint('Bạn đã bấm mở phiếu. Đang chờ những người khác...');
 }
-
 function resetToLobby() { socket.emit('resetToLobby'); }
-
 function skipDay() {
     socket.emit('skipDay');
     const b = $('btnSkipDay'); if (b) { b.disabled = true; b.textContent = 'ĐÃ BẤM BỎ QUA...'; }
     setActionHint('Bạn đã bấm bỏ qua ngày. Đang chờ những người khác...');
 }
-
-
 
 function submitVote(targetId) {
     socket.emit('submitVote', targetId);
@@ -712,25 +426,14 @@ function submitVote(targetId) {
     setTimeout(() => { $('votingArea').classList.add('hidden'); }, 350);
 }
 
-
-
 function nightAction(type, target, choice) {
-
     socket.emit('nightAction', { type, target, choice });
-
     if (type === 'witch') {
-
         witchActed = true;
-
         renderNightPanel();
-
     }
-
     if (type === 'hunter') renderHunterPanel();
-
 }
-
-
 
 socket.on('connect', () => {
     mySocketId = socket.id;
@@ -742,60 +445,32 @@ socket.on('disconnect', () => { setConnStatus('off'); showNotification('Mất k�
 socket.io.on('reconnect_attempt', () => setConnStatus('reconnecting'));
 socket.io.on('reconnect', () => { setConnStatus('ok'); showNotification('Đã kết nối lại.'); });
 
-
-
 function forceNewGame() {
-
     socket.emit('forceReset');
-
     if (hasJoined) socket.emit('join', { name: myName, id: myId, avatar: myAvatar });
-
 }
 
-
-
 socket.on('errorMsg', (msg) => {
-
-    if (msg.startsWith('V├ín ch╞íi ─æang diß╗àn ra')) {
-
-        // V├ín c┼⌐ bß╗ï bß╗Å dß╗ƒ: tß╗▒ mß╗ƒ ph├▓ng mß╗¢i rß╗ôi v├áo lu├┤n, kh├┤ng bß║»t ng╞░ß╗¥i d├╣ng ─æß╗úi.
-
+    if (msg.startsWith('Ván chơi đang diễn ra')) {
+        // Ván cũ bị bỏ dở: tự mở phòng mới rồi vào luôn, không bắt người dùng đợi.
         forceNewGame();
-
         const hint = $('loginHint');
-
-        if (hint) hint.textContent = 'V├ín c┼⌐ ─æ├ú ─æ╞░ß╗úc dß╗ìn ΓÇö bß║ín ─æang ß╗ƒ ph├▓ng mß╗¢i.';
-
+        if (hint) hint.textContent = 'Ván cũ đã được dọn — bạn đang ở phòng mới.';
         return;
-
     }
-
     alert(msg);
-
 });
-
 socket.on('hostChanged', () => { isHost = true; });
 
-
-
 socket.on('updatePlayerList', (list) => {
-
     if (!hasJoined) return;
-
     const ul = $('playerList');
-
     ul.innerHTML = '';
-
     $('playerCount').textContent = `${list.length}/15`;
-
     renderRoster(list);
-
     aliveCache = list.filter(p => p.isAlive);
-
     isHost = list.length > 0 && list[0].id === myId;
-
     const me = list.find(p => p.id === myId);
-
     amDead = !!me && !me.isAlive && gamePhase !== 'lobby';
     const host = list[0];
     if ($('hostName')) $('hostName').textContent = host ? host.name : '—';
@@ -804,280 +479,151 @@ socket.on('updatePlayerList', (list) => {
     renderRolePreview(list.length);
     if ($('aliveCount')) { const aliveN = list.filter(p=>p.isAlive).length; $('aliveCount').textContent = gamePhase === 'lobby' ? '' : ('Còn sống: ' + aliveN + '/' + list.length); }
 
-
-
     list.forEach(p => {
-
         const li = document.createElement('li');
-
         li.className = 'player-item px-4 py-3 flex items-center justify-between gap-2'
-
             + (p.id === myId ? ' ring-1 ring-inset ring-[var(--blood)]' : '')
-
             + (p.isAlive ? '' : ' opacity-50');
-
         const nameHtml = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg leading-none" aria-hidden="true">${p.avatar || AVATARS[0]}</span><span class="font-medium text-sm truncate ${p.isAlive ? (p.id === myId ? 'text-[var(--blood-bright)]' : 'text-[var(--ink)]') : 'text-[var(--muted)] line-through'}">${p.name}</span></span>`;
-
         const badges = [
-
-            p.isAlive ? '' : `<span class="text-xs">≡ƒÆÇ ${p.role || ''}</span>`,
-
-            p.isHost ? '<span class="badge-host px-2 py-0.5 rounded">CHß╗ª PH├ÆNG</span>' : '',
-
-            p.id === myId ? '<span class="text-[10px] font-bold text-[var(--blood)]">(Bß║áN)</span>' : '',
-
-            p.disconnected ? '<span class="text-[10px] text-[var(--muted)]">mß║Ñt kß║┐t nß╗æi</span>' : ''
-
+            p.isAlive ? '' : `<span class="text-xs">💀 ${p.role || ''}</span>`,
+            p.isHost ? '<span class="badge-host px-2 py-0.5 rounded">CHỦ PHÒNG</span>' : '',
+            p.id === myId ? '<span class="text-[10px] font-bold text-[var(--blood)]">(BẠN)</span>' : '',
+            p.disconnected ? '<span class="text-[10px] text-[var(--muted)]">mất kết nối</span>' : ''
         ].filter(Boolean).join(' ');
-
         li.innerHTML = `<span class="flex items-center gap-2 min-w-0">${nameHtml}</span><span class="flex items-center gap-2 shrink-0">${badges}</span>`;
-
         ul.appendChild(li);
-
     });
 
-
-
     $('btnStartGame').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
-
     $('btnQR').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
-
+    const copyBtn = $('btnCopyLobbyLink'); if (copyBtn) copyBtn.classList.toggle('hidden', !(gamePhase === 'lobby'));
     $('waitText').classList.toggle('hidden', gamePhase === 'lobby' && isHost);
-
     $('deadBanner').classList.toggle('hidden', !amDead);
-
     if (amDead) {
-
-        $('deadBanner').innerHTML = `Bß║ín ─æ├ú chß║┐t <span class="text-[var(--muted)]">ΓÇö ${me.role}</span>. Bß║ín vß║½n ß╗ƒ lß║íi ph├▓ng ─æß╗â xem diß╗àn biß║┐n.`;
-
+        $('deadBanner').innerHTML = `Bạn đã chết <span class="text-[var(--muted)]">— ${me.role}</span>. Bạn vẫn ở lại phòng để xem diễn biến.`;
     }
-
     renderNightPanel();
-
 });
 
-
-
 socket.on('gameState', (state) => {
-
     if (!hasJoined) return;
-
     prevPhase = gamePhase;
-
     gamePhase = state.phase;
-
     lastProtectedName = state.lastProtectedName || null;
-
     renderPotions();
-
     renderSeerNotes();
-
     if (gamePhase === 'day' && chatChannel === 'wolf') chatChannel = 'day';
-
-    if (gamePhase === 'night' && myRole === 'Ma S├│i' && chatChannel === 'day') chatChannel = 'wolf';
-
+    if (gamePhase === 'night' && myRole === 'Ma Sói' && chatChannel === 'day') chatChannel = 'wolf';
     setChatChannel(chatChannel);
-
+    if (prevPhase === 'lobby' && gamePhase !== 'lobby') { eventLog = []; renderEventLog(); }
     if (prevPhase !== gamePhase && (gamePhase === 'night' || gamePhase === 'day')) {
-
         beep(gamePhase);
-
-        showNotification(`Bß║»t ─æß║ºu pha: ${gamePhase === 'night' ? '─É├¬m' : 'Ban Ng├áy'}`);
-
+        showNotification(`Bắt đầu pha: ${gamePhase === 'night' ? 'Đêm' : 'Ban Ngày'}`);
+        addEventLog(gamePhase === 'night' ? ('🌙 Đêm ' + state.day + ' bắt đầu.') : ('☀️ Ban ngày ' + state.day + ' bắt đầu.'));
+        setActionHint('');
     }
-
     const inGame = ['night', 'day', 'over'].includes(gamePhase);
-
-    $('phaseLabel').textContent = gamePhase === 'night' ? '─É├èM' : gamePhase === 'day' ? 'BAN NG├ÇY' : gamePhase === 'over' ? 'Kß║╛T TH├ÜC' : '';
-
-    $('phaseDay').textContent = state.day > 0 ? `Ng├áy ${state.day}` : '';
-
+    $('phaseLabel').textContent = gamePhase === 'night' ? 'ĐÊM' : gamePhase === 'day' ? 'BAN NGÀY' : gamePhase === 'over' ? 'KẾT THÚC' : '';
+    $('phaseDay').textContent = state.day > 0 ? `Ngày ${state.day}` : '';
     $('myAvatarChip').textContent = myAvatar;
-
     $('phaseStrip').className = `phase-strip ${gamePhase === 'night' ? 'phase-night' : gamePhase === 'day' ? 'phase-day' : ''}`;
-
-
 
     if (gamePhase === 'lobby') {
         $('btnQR').classList.toggle('hidden', !isHost);
         if (prevPhase !== 'lobby') { eventLog = []; renderEventLog(); setActionHint(''); }
         switchScreen('screen-lobby');
     }
-
     else if (gamePhase === 'over') switchScreen('screen-over');
-
     else if (inGame && !$('screen-game').classList.contains('active') && !amDead) switchScreen('screen-game');
 
-
-
     if (gamePhase === 'night' && prevPhase !== 'night') {
-
         witchActed = false;
-
         nightVictimName = null;
-
         $('nightExtra').innerHTML = '';
-
         $('voteTally').classList.add('hidden');
-
         $('voteProgress').classList.add('hidden');
-
     }
-
     if (gamePhase !== 'night') $('nightPanel').classList.add('hidden');
-
     renderHunterPanel();
-
     if (gamePhase !== 'day') {
-
         $('btnDayVote').classList.add('hidden');
-
         $('btnSkipDay').classList.add('hidden');
-
         $('votingArea').classList.add('hidden');
-
     }
-
     if (gamePhase === 'day') {
-
         $('btnDayVote').classList.toggle('hidden', amDead);
-
         $('btnSkipDay').classList.toggle('hidden', amDead);
-
+        const bdv=$('btnDayVote'); if(bdv){bdv.disabled=false; bdv.textContent='MỞ PHIẾU BẦU';}
+        const bsd=$('btnSkipDay'); if(bsd){bsd.disabled=false; bsd.textContent='BỎ QUA NGÀY';}
+        setActionHint('');
     }
-
     $('btnReset').classList.toggle('hidden', !(gamePhase === 'over' && isHost));
-
     $('waitReset').classList.toggle('hidden', !(gamePhase === 'over' && isHost));
-
     renderNightPanel();
-
 });
-
-
 
 socket.on('roleAssigned', (role) => {
-
     myRole = role;
-
     amDead = false;
-
     nightStepRole = null;
-
     seerNotes = [];
-
     myPotions = { save: true, kill: true };
-
     lastProtectedName = null;
-
     $('myAvatarChip').textContent = myAvatar;
-
-    $('tabWolf').classList.toggle('hidden', role !== 'Ma S├│i');
-
-    if (role !== 'Ma S├│i' && chatChannel === 'wolf') setChatChannel('day');
-
-    renderSeerNotes();
-
+    $('tabWolf').classList.toggle('hidden', role !== 'Ma Sói');
+    if (role !== 'Ma Sói' && chatChannel === 'wolf') setChatChannel('day');
     const youChip = $('youChipText'); if (youChip) youChip.textContent = role ? ('Bạn là: ' + role) : 'Vai trò của bạn';
+    renderSeerNotes();
     renderPotions();
-
     renderHunterPanel();
-
     switchScreen('screen-game');
-
     renderRoleCard(role);
-
 });
-
-
 
 socket.on('wolfCompanions', (list) => {
-
     wolfIds = new Set(list.map(p => p.id));
-
     $('tabWolf').classList.remove('hidden');
-
     renderNightPanel();
-
 });
-
-
 
 socket.on('nightStep', ({ role, label, index, total }) => {
-
     nightStepRole = role;
-
     $('nightStepLabel').textContent = role ? role : '';
-
     renderNightPanel();
-
     renderHunterPanel();
-
 });
-
-
 
 socket.on('chatHistory', (list) => {
-
     chatHistory = list.slice(-80);
-
     renderChat();
-
 });
-
-
 
 socket.on('chatMessage', (message) => addChat(message));
 
-
-
 socket.on('potionStatus', (potions) => {
-
     myPotions = { ...myPotions, ...potions };
-
     renderPotions();
-
     renderNightPanel();
-
 });
-
-
 
 socket.on('seerResult', ({ name, isWolf, day }) => {
-
     seerNotes.push({ name, isWolf, day: day || 1 });
-
     renderSeerNotes();
-
-    showBanner(`${name} l├á ${isWolf ? 'MA S├ôI ≡ƒÉ║' : 'NG╞»ß╗£I ≡ƒºæΓÇì≡ƒî╛'}`, isWolf ? 'blood' : 'gold');
-
+    showBanner(`${name} là ${isWolf ? 'MA SÓI 🐺' : 'NGƯỜI 🧑‍🌾'}`, isWolf ? 'blood' : 'gold');
     const line = $('seerResultLine');
-
-    if (line) line.textContent = `Kß║┐t quß║ú: ${name} ΓÇö ${isWolf ? 'Ma S├│i' : 'Ng╞░ß╗¥i'}`;
-
+    if (line) line.textContent = `Kết quả: ${name} — ${isWolf ? 'Ma Sói' : 'Người'}`;
 });
-
-
 
 socket.on('witchVictim', ({ name }) => {
-
     nightVictimName = name;
-
     renderNightPanel();
-
 });
-
-
 
 socket.on('nightProgress', () => {
-
     const el = $('nightProgress');
-
     if (el) el.textContent = '';
-
 });
-
-
 
 socket.on('nightSummary', ({ victim, noKill }) => {
     const text = victim
@@ -1089,77 +635,42 @@ socket.on('nightSummary', ({ victim, noKill }) => {
     addEventLog(victim ? ('☠️ ' + victim + ' đã chết trong đêm.') : '🌅 Đêm qua không có ai chết.');
 });
 
-
-
 socket.on('playerDied', ({ name, role, reason }) => {
     showBanner(`${name} (${role}) ${reason}.`, 'blood');
     addEventLog('💀 ' + name + ' (' + role + ') ' + reason + '.');
     beep('death');
 });
 
-
-
 socket.on('hunterStatus', ({ bullets, canShoot }) => {
-
     hunterBullets = bullets || 0;
-
     hunterCanShoot = !!canShoot;
-
     renderHunterPanel();
-
 });
 
-
-
 function renderHunterPanel() {
-
     const panel = $('hunterPanel');
-
     if (!panel) return;
-
-    const visible = myRole === 'Thß╗ú s─ân' && gamePhase === 'night'
-
-        && nightStepRole === 'Thß╗ú s─ân' && !amDead;
-
+    const visible = myRole === 'Thợ săn' && gamePhase === 'night'
+        && nightStepRole === 'Thợ săn' && !amDead;
     panel.classList.toggle('hidden', !visible);
-
     if (!visible) return;
 
-
-
-    $('hunterAmmo').textContent = `─Éß║ín: ${hunterBullets}/4`;
-
+    $('hunterAmmo').textContent = `Đạn: ${hunterBullets}/4`;
     const box = $('hunterButtons');
-
     box.innerHTML = '';
-
     if (hunterBullets <= 0) {
-
-        box.textContent = 'Bß║ín ─æ├ú d├╣ng hß║┐t 4 vi├¬n ─æß║ín.';
-
+        box.textContent = 'Bạn đã dùng hết 4 viên đạn.';
         return;
-
     }
-
     aliveCache.forEach(p => {
-
         if (p.id === myId) return;
-
         const b = document.createElement('button');
-
         b.className = 'action-btn';
-
-        b.textContent = `Bß║»n ${p.name}`;
-
+        b.textContent = `Bắn ${p.name}`;
         b.onclick = () => nightAction('hunter', p.id);
-
         box.appendChild(b);
-
     });
-
 }
-
-
 
 socket.on('startVoting', (payload) => {
     const data = Array.isArray(payload) ? { players: payload, runoff: false } : (payload || {});
@@ -1190,45 +701,24 @@ socket.on('startVoting', (payload) => {
     setActionHint('Chọn một người để bỏ phiếu. Không thể đổi sau khi chọn.');
 });
 
-
-
 socket.on('voteProgress', ({ count, total }) => {
-
-    $('voteProgress').textContent = `─É├ú bß╗Å phiß║┐u: ${count}/${total}`;
-
+    $('voteProgress').textContent = `Đã bỏ phiếu: ${count}/${total}`;
 });
-
-
 
 socket.on('skipDayProgress', ({ count, total }) => {
-
     $('voteProgress').classList.remove('hidden');
-
-    $('voteProgress').textContent = `─É├ú bß╗Å qua ng├áy: ${count}/${total}`;
-
+    $('voteProgress').textContent = `Đã bỏ qua ngày: ${count}/${total}`;
 });
-
-
 
 socket.on('startVoteProgress', ({ count, total }) => {
-
     $('voteProgress').classList.remove('hidden');
-
-    $('voteProgress').textContent = `Muß╗æn mß╗ƒ phiß║┐u bß║ºu: ${count}/${total}`;
-
+    $('voteProgress').textContent = `Muốn mở phiếu bầu: ${count}/${total}`;
 });
-
-
 
 socket.on('skipProgress', ({ count, total }) => {
-
     $('voteProgress').classList.remove('hidden');
-
-    $('voteProgress').textContent = `─É├ú bß╗Å qua ─æ├¬m: ${count}/${total}`;
-
+    $('voteProgress').textContent = `Đã bỏ qua đêm: ${count}/${total}`;
 });
-
-
 
 socket.on('voteResult', (result) => {
     $('votingArea').classList.add('hidden');
@@ -1244,7 +734,6 @@ socket.on('voteResult', (result) => {
     if (result.lynched) addEventLog('⚖️ ' + result.name + ' (' + result.role + ') bị treo cổ.');
     else if (result.runoff) addEventLog('⚖️ Phiếu ngang — bỏ phiếu phụ.');
     else addEventLog('⚖️ Không ai bị treo cổ.');
-    // If day continues (no lynch / no game over), restore day action buttons
     if (!result.lynched && !result.runoff && gamePhase === 'day' && !amDead) {
         $('btnDayVote').classList.remove('hidden');
         $('btnSkipDay').classList.remove('hidden');
@@ -1252,8 +741,6 @@ socket.on('voteResult', (result) => {
         const bsd=$('btnSkipDay'); if(bsd){bsd.disabled=false; bsd.textContent='BỎ QUA NGÀY';}
     }
 });
-
-
 
 socket.on('gameOver', ({ winner, roles }) => {
     addEventLog('🏁 Trò chơi kết thúc: ' + winner + ' thắng.');
@@ -1275,8 +762,6 @@ socket.on('gameOver', ({ winner, roles }) => {
     switchScreen('screen-over');
 });
 
-
-
 function renderRoleCard(role) {
     const info = roleDetails[role] || roleDetails['Dân thường'] || Object.values(roleDetails)[0];
     const card = $('roleCard');
@@ -1294,165 +779,88 @@ function renderRoleCard(role) {
     $('hostAccent').classList.toggle('hidden', !isHost);
 }
 
-
-
 function actionRow(label, fn) {
-
     const b = document.createElement('button');
-
     b.className = 'action-btn';
-
     b.textContent = label;
-
     b.onclick = fn;
-
     return b;
-
 }
-
-
 
 function renderNightPanel() {
-
     const panel = $('nightPanel');
-
     if (gamePhase !== 'night' || amDead) { panel.classList.add('hidden'); return; }
-
     panel.classList.remove('hidden');
-
     const box = $('nightButtons');
-
     box.innerHTML = '';
-
     const others = aliveCache.filter(p => p.id !== myId);
 
-
-
     if (nightStepRole && myRole !== nightStepRole) {
-
-        $('nightTitle').textContent = '─ÉANG CHß╗£ L╞»ß╗óT';
-
-        $('nightHint').textContent = `─Éang chß╗¥ ${nightStepRole} trong ─æ├¬m nay...`;
-
+        $('nightTitle').textContent = 'ĐANG CHỜ LƯỢT';
+        $('nightHint').textContent = `Đang chờ ${nightStepRole} trong đêm nay...`;
         const skipBtn = document.createElement('button');
-
         skipBtn.className = 'action-btn w-full py-3 rounded-xl text-sm';
-
-        skipBtn.textContent = 'Bß╗Å qua ─æ├¬m';
-
-        skipBtn.onclick = () => socket.emit('skipNight');
-
+        skipBtn.textContent = 'Bỏ qua đêm';
+        skipBtn.onclick = () => { socket.emit('skipNight'); skipBtn.disabled = true; skipBtn.textContent = 'Đã bấm bỏ qua đêm...'; setActionHint('Bạn đã bấm bỏ qua đêm. Đang chờ những người khác...'); };
         box.appendChild(skipBtn);
-
         return;
-
     }
 
-
-
-    if (myRole === 'Ma S├│i') {
-
-        $('nightTitle').textContent = '─É├èM N├ÇY ΓÇö AI CHß║╛T?';
-
-        $('nightHint').textContent = 'Bß║ºy s├│i c├╣ng chß╗ìn mß╗Öt nß║ín nh├ón. Ngang phiß║┐u th├¼ kh├┤ng ai bß╗ï cß║»n.';
-
+    if (myRole === 'Ma Sói') {
+        $('nightTitle').textContent = 'ĐÊM NÀY — AI CHẾT?';
+        $('nightHint').textContent = 'Bầy sói cùng chọn một nạn nhân. Ngang phiếu thì không ai bị cắn.';
         const targets = others.filter(p => !wolfIds.has(p.id));
-
-        if (!targets.length) box.textContent = 'Kh├┤ng c├▓n ai ngo├ái bß║ºy s├│i.';
-
-        targets.forEach(p => box.appendChild(actionRow(`Cß║»n ${p.name}`, () => nightAction('wolf', p.id))));
-
-    } else if (myRole === 'Ti├¬n tri') {
-
-        $('nightTitle').textContent = 'SOI CHIß║╛U';
-
-        $('nightHint').textContent = 'Chß╗ìn mß╗Öt ng╞░ß╗¥i ─æß╗â biß║┐t hß╗ì l├á S├│i hay Ng╞░ß╗¥i. Chß╗ë bß║ín thß║Ñy kß║┐t quß║ú.';
-
+        if (!targets.length) box.textContent = 'Không còn ai ngoài bầy sói.';
+        targets.forEach(p => box.appendChild(actionRow(`Cắn ${p.name}`, () => nightAction('wolf', p.id))));
+    } else if (myRole === 'Tiên tri') {
+        $('nightTitle').textContent = 'SOI CHIẾU';
+        $('nightHint').textContent = 'Chọn một người để biết họ là Sói hay Người. Chỉ bạn thấy kết quả.';
         others.forEach(p => box.appendChild(actionRow(`Soi ${p.name}`, () => nightAction('seer', p.id))));
-
         if (!$('seerResultLine')) {
-
             const line = document.createElement('p');
-
             line.id = 'seerResultLine';
-
             line.className = 'text-sm text-[var(--gold)] pt-2';
-
             $('nightExtra').appendChild(line);
-
         }
-
-    } else if (myRole === 'Bß║úo vß╗ç') {
-
-        $('nightTitle').textContent = 'Dß╗░NG KHI├èN';
-
-        $('nightHint').textContent = 'Chß╗ìn mß╗Öt ng╞░ß╗¥i ─æ╞░ß╗úc bß║úo vß╗ç ─æ├¬m nay (c├│ thß╗â l├á ch├¡nh bß║ín).';
-
+    } else if (myRole === 'Bảo vệ') {
+        $('nightTitle').textContent = 'DỰNG KHIÊN';
+        $('nightHint').textContent = 'Chọn một người được bảo vệ đêm nay (có thể là chính bạn).';
         aliveCache.forEach(p => {
-
             if (lastProtectedName && p.name === lastProtectedName) return;
-
-            box.appendChild(actionRow(p.id === myId ? 'Bß║úo vß╗ç ch├¡nh m├¼nh' : `Bß║úo vß╗ç ${p.name}`, () => nightAction('protect', p.id)));
-
+            box.appendChild(actionRow(p.id === myId ? 'Bảo vệ chính mình' : `Bảo vệ ${p.name}`, () => nightAction('protect', p.id)));
         });
-
         if (lastProtectedName) {
-
             const note = document.createElement('p');
-
             note.className = 'text-[11px] text-[var(--muted)]';
-
-            note.textContent = `${lastProtectedName} ─æ├ú ─æ╞░ß╗úc bß║úo vß╗ç ─æ├¬m tr╞░ß╗¢c ΓÇö kh├┤ng thß╗â bß║úo vß╗ç lß║íi.`;
-
+            note.textContent = `${lastProtectedName} đã được bảo vệ đêm trước — không thể bảo vệ lại.`;
             box.appendChild(note);
-
         }
-
-    } else if (myRole === 'Ph├╣ thß╗ºy') {
-
-        $('nightTitle').textContent = 'THUß╗ÉC Cß╗¿U & THUß╗ÉC GIß║╛T';
-
+    } else if (myRole === 'Phù thủy') {
+        $('nightTitle').textContent = 'THUỐC CỨU & THUỐC GIẾT';
         $('nightHint').textContent = nightVictimName
-
-            ? `Nß║ín nh├ón ─æ├¬m nay: ${nightVictimName}. D├╣ng 1 b├¼nh cho mß╗ùi ─æ├¬m.`
-
-            : 'Chß╗¥ bß║ºy s├│i chß╗ìn nß║ín nh├ón, rß╗ôi quyß║┐t ─æß╗ïnh d├╣ng thuß╗æc.';
-
+            ? `Nạn nhân đêm nay: ${nightVictimName}. Dùng 1 bình cho mỗi đêm.`
+            : 'Chờ bầy sói chọn nạn nhân, rồi quyết định dùng thuốc.';
         if (witchActed) {
-
-            box.textContent = 'Bß║ín ─æ├ú d├╣ng thuß╗æc ─æ├¬m nay.';
-
+            box.textContent = 'Bạn đã dùng thuốc đêm nay.';
         } else if (!myPotions.save && !myPotions.kill) {
-
-            box.textContent = 'Bß║ín ─æ├ú d├╣ng hß║┐t cß║ú hai b├¼nh thuß╗æc.';
-
+            box.textContent = 'Bạn đã dùng hết cả hai bình thuốc.';
         } else {
-
-            if (nightVictimName && myPotions.save) box.appendChild(actionRow(`Cß╗⌐u ${nightVictimName}`, () => nightAction('witch', null, 'save')));
-
-            if (myPotions.kill) others.forEach(p => box.appendChild(actionRow(`─Éß║ºu ─æß╗Öc ${p.name}`, () => nightAction('witch', p.id, 'kill'))));
-
-            box.appendChild(actionRow('Kh├┤ng d├╣ng thuß╗æc', () => nightAction('witch', null, 'skip')));
-
+            if (nightVictimName && myPotions.save) box.appendChild(actionRow(`Cứu ${nightVictimName}`, () => nightAction('witch', null, 'save')));
+            if (myPotions.kill) others.forEach(p => box.appendChild(actionRow(`Đầu độc ${p.name}`, () => nightAction('witch', p.id, 'kill'))));
+            box.appendChild(actionRow('Không dùng thuốc', () => nightAction('witch', null, 'skip')));
         }
-
     } else {
-
-        $('nightTitle').textContent = '─É├èM ─É├â XUß╗ÉNG';
-
-        $('nightHint').textContent = 'Nhß║Ñn "Bß╗Å qua ─æ├¬m" ─æß╗â vote bß╗Å qua ─æ├¬m nay. Khi tß║Ñt cß║ú vote, ─æ├¬m kß║┐t th├║c.';
-
+        $('nightTitle').textContent = 'ĐÊM ĐÃ XUỐNG';
+        $('nightHint').textContent = 'Nhấn "Bỏ qua đêm" để vote bỏ qua đêm nay. Khi tất cả vote, đêm kết thúc.';
     }
-
     const skipBtn = document.createElement('button');
-
     skipBtn.className = 'action-btn w-full py-3 rounded-xl text-sm';
-
-    skipBtn.textContent = 'Bß╗Å qua ─æ├¬m';
-
-    skipBtn.onclick = () => socket.emit('skipNight');
-
+    skipBtn.textContent = 'Bỏ qua đêm';
+    skipBtn.onclick = () => { socket.emit('skipNight'); skipBtn.disabled = true; skipBtn.textContent = 'Đã bấm bỏ qua đêm...'; setActionHint('Bạn đã bấm bỏ qua đêm. Đang chờ những người khác...'); };
     box.appendChild(skipBtn);
-
 }
 
+window.copyInviteLink=copyInviteLink;
+window.confirmStartGame=confirmStartGame;
+window.confirmResetLobby=confirmResetLobby;
+window.toggleSound=toggleSound;
