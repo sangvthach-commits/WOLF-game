@@ -460,7 +460,7 @@ socket.on('errorMsg', (msg) => {
     }
     alert(msg);
 });
-socket.on('hostChanged', () => { isHost = true; });
+// host is fixed by server/player order; no client-side promotion
 
 socket.on('updatePlayerList', (list) => {
     if (!hasJoined) return;

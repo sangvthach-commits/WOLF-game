@@ -652,15 +652,7 @@ io.on('connection', (socket) => {
         emitPlayers();
         scheduleEmptyReset();
 
-        if (isHost(p)) {
-            const next = players.find(x => !x.disconnected && x.id !== p.id);
-            if (next) {
-                players.splice(players.indexOf(next), 1);
-                players.unshift(next);
-                io.to(next.socketId).emit('hostChanged');
-                emitPlayers();
-            }
-        }
+        // Host is fixed by player id (first player). Do not auto-transfer host.
     });
 });
 
