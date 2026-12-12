@@ -712,10 +712,10 @@ function renderNightPanel() {
     } else {
         $('nightTitle').textContent = 'ĐÊM ĐÃ XUỐNG';
         $('nightHint').textContent = 'Nhấn "Bỏ qua đêm" để vote bỏ qua đêm nay. Khi tất cả vote, đêm kết thúc.';
-        const btn = document.createElement('button');
-        btn.className = 'action-btn w-full py-3 rounded-xl text-sm';
-        btn.textContent = 'Bỏ qua đêm';
-        btn.onclick = () => socket.emit('skipNight');
-        box.appendChild(btn);
     }
+    const skipBtn = document.createElement('button');
+    skipBtn.className = 'action-btn w-full py-3 rounded-xl text-sm';
+    skipBtn.textContent = 'Bỏ qua đêm';
+    skipBtn.onclick = () => socket.emit('skipNight');
+    box.appendChild(skipBtn);
 }
