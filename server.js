@@ -277,6 +277,10 @@ function beginNextNight() {
         skipVotes: {}
     };
     votes = {};
+    votingOpen = false;
+    startVoteVotes = {};
+    skipDayVotes = {};
+    runoff = null;
     emitState();
     nightProgress();
     emitNightStep();

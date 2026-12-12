@@ -1080,29 +1080,21 @@ socket.on('nightProgress', () => {
 
 
 socket.on('nightSummary', ({ victim, noKill }) => {
-
     const text = victim
-
-        ? `S├íng h├┤m sau: ${victim} ─æ├ú chß║┐t.`
-
+        ? `Sáng hôm sau: ${victim} đã chết.`
         : noKill
-
-            ? 'S├íng h├┤m sau: kh├┤ng ai chß║┐t ΓÇö nß║ín nh├ón ─æ├ú ─æ╞░ß╗úc cß╗⌐u hoß║╖c ─æ╞░ß╗úc bß║úo vß╗ç.'
-
-            : 'S├íng h├┤m sau: kh├┤ng ai chß║┐t.';
-
+            ? 'Sáng hôm sau: không ai chết — nạn nhân đã được cứu hoặc được bảo vệ.'
+            : 'Sáng hôm sau: không ai chết.';
     showBanner(text, victim ? 'blood' : 'gold');
-
+    addEventLog(victim ? ('☠️ ' + victim + ' đã chết trong đêm.') : '🌅 Đêm qua không có ai chết.');
 });
 
 
 
 socket.on('playerDied', ({ name, role, reason }) => {
-
     showBanner(`${name} (${role}) ${reason}.`, 'blood');
-
+    addEventLog('💀 ' + name + ' (' + role + ') ' + reason + '.');
     beep('death');
-
 });
 
 
@@ -1170,53 +1162,32 @@ function renderHunterPanel() {
 
 
 socket.on('startVoting', (payload) => {
-
     const data = Array.isArray(payload) ? { players: payload, runoff: false } : (payload || {});
-
     const candidates = data.players || [];
-
-    if (data.runoff) showBanner('Ngang phiß║┐u ΓÇö ─æang bß╗Å phiß║┐u phß╗Ñ giß╗»a c├íc ß╗⌐ng vi├¬n.', 'gold');
-
+    if (data.runoff) showBanner('Ngang phiếu — đang bỏ phiếu phụ giữa các ứng viên.', 'gold');
     if (amDead) {
-
         $('votingArea').classList.add('hidden');
-
-        showBanner('Bß║ín ─æ├ú chß║┐t n├¬n kh├┤ng ─æ╞░ß╗úc bß╗Å phiß║┐u.', 'gold');
-
+        showBanner('Bạn đã chết nên không được bỏ phiếu.', 'gold');
         return;
-
     }
-
     if (!data.runoff) $('voteTally').classList.add('hidden');
-
     $('voteProgress').classList.remove('hidden');
-
-    $('voteProgress').textContent = `─É├ú bß╗Å phiß║┐u: 0/${aliveCache.length}`;
-
+    $('voteProgress').textContent = `Đã bỏ phiếu: 0/${aliveCache.length}`;
     const box = $('voteButtons');
-
     box.innerHTML = '';
-
     candidates.forEach(p => {
-
         if (p.id === myId) return;
-
         const b = document.createElement('button');
-
         b.className = 'vote-btn px-4 py-3 rounded-xl text-sm font-medium truncate';
-
-        b.textContent = p.name;
-
+        b.dataset.id = String(p.id);
+        b.textContent = (p.avatar || '👤') + '  ' + p.name;
         b.onclick = () => submitVote(p.id);
-
         box.appendChild(b);
-
     });
-
     $('votingArea').classList.remove('hidden');
-
     $('btnSkipDay').classList.add('hidden');
-
+    $('btnDayVote').classList.add('hidden');
+    setActionHint('Chọn một người để bỏ phiếu. Không thể đổi sau khi chọn.');
 });
 
 
@@ -1260,68 +1231,54 @@ socket.on('skipProgress', ({ count, total }) => {
 
 
 socket.on('voteResult', (result) => {
-
     $('votingArea').classList.add('hidden');
-
     $('voteProgress').classList.add('hidden');
-
+    setActionHint('');
     renderTally(result);
-
     const text = result.lynched
-
-        ? `${result.name} (${result.role}) ─æ├ú bß╗ï treo cß╗ò.`
-
+        ? `${result.name} (${result.role}) đã bị treo cổ.`
         : result.runoff
-
-            ? 'Ch╞░a ng├ú phiß║┐u ΓÇö ─æang bß╗Å phiß║┐u phß╗Ñ.'
-
-            : 'Kh├┤ng ai bß╗ï treo cß╗ò (ngang phiß║┐u hoß║╖c phiß║┐u trß║»ng).';
-
+            ? 'Chưa ngã phiếu — đang bỏ phiếu phụ.'
+            : 'Không ai bị treo cổ (ngang phiếu hoặc phiếu trắng).';
     showBanner(text, result.lynched ? 'blood' : 'gold');
-
+    if (result.lynched) addEventLog('⚖️ ' + result.name + ' (' + result.role + ') bị treo cổ.');
+    else if (result.runoff) addEventLog('⚖️ Phiếu ngang — bỏ phiếu phụ.');
+    else addEventLog('⚖️ Không ai bị treo cổ.');
+    // If day continues (no lynch / no game over), restore day action buttons
+    if (!result.lynched && !result.runoff && gamePhase === 'day' && !amDead) {
+        $('btnDayVote').classList.remove('hidden');
+        $('btnSkipDay').classList.remove('hidden');
+        const bdv=$('btnDayVote'); if(bdv){bdv.disabled=false; bdv.textContent='MỞ PHIẾU BẦU';}
+        const bsd=$('btnSkipDay'); if(bsd){bsd.disabled=false; bsd.textContent='BỎ QUA NGÀY';}
+    }
 });
 
 
 
 socket.on('gameOver', ({ winner, roles }) => {
     addEventLog('🏁 Trò chơi kết thúc: ' + winner + ' thắng.');
-
-    $('winnerTitle').textContent = winner === 'Ma S├│i' ? 'MA S├ôI THß║«NG' : 'D├éN L├ÇNG THß║«NG';
-
-    $('winnerTitle').className = `font-display text-3xl md:text-4xl font-black tracking-widest ${winner === 'Ma S├│i' ? 'text-[var(--blood-bright)]' : 'text-[var(--gold)]'}`;
-
-    $('winnerSub').textContent = winner === 'Ma S├│i'
-
-        ? 'Bß║ºy s├│i ─æ├ú nuß╗æt chß╗¡ng ng├┤i l├áng.'
-
-        : 'Ng├┤i l├áng ─æ├ú sß╗æng s├│t qua ─æ├¬m cuß╗æi c├╣ng.';
-
+    vibrate([60,40,60,40,120]);
+    $('winnerTitle').textContent = winner === 'Ma Sói' ? 'MA SÓI THẮNG' : 'DÂN LÀNG THẮNG';
+    $('winnerTitle').className = `font-display text-4xl md:text-5xl font-black tracking-widest ${winner === 'Ma Sói' ? 'text-[#E06A6A]' : 'text-[var(--gold)]'}`;
+    $('winnerSub').textContent = winner === 'Ma Sói'
+        ? 'Bầy sói đã nuốt chửng ngôi làng. Đêm nay thuộc về bóng tối.'
+        : 'Dân làng đã tìm ra Sói và sống sót. Bình minh đã trở lại.';
     const list = $('roleRevealList');
-
     list.innerHTML = '';
-
     roles.forEach(p => {
-
         const row = document.createElement('li');
-
-        row.className = 'flex items-center justify-between py-2 border-b border-[var(--border)] text-sm';
-
-        row.innerHTML = `<span class="${p.isHost ? 'text-[var(--gold)]' : 'text-[var(--ink)]'}"><span class="text-base mr-2" aria-hidden="true">${p.avatar || AVATARS[0]}</span>${p.name}${p.isHost ? ' ┬╖ chß╗º ph├▓ng' : ''}</span><span class="text-[var(--muted)]">${p.role}</span>`;
-
+        const isWolf = p.role === 'Ma Sói';
+        row.innerHTML = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg">${p.avatar || AVATARS[0]}</span><span class="truncate ${p.isHost ? 'text-[var(--gold)]' : 'text-[var(--ink)]'} font-medium">${p.name}${p.isHost ? ' · chủ phòng' : ''}</span></span><span class="role-pill ${isWolf ? 'border-[rgba(214,69,69,0.35)] text-[#ff9a9a]' : ''}">${p.role}</span>`;
         list.appendChild(row);
-
     });
-
     $('hunterPanel').classList.add('hidden');
-
     switchScreen('screen-over');
-
 });
 
 
 
 function renderRoleCard(role) {
-    const info = roleDetails[role] || roleDetails['Dân thường'];
+    const info = roleDetails[role] || roleDetails['Dân thường'] || Object.values(roleDetails)[0];
     const card = $('roleCard');
     card.className = 'relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden shadow-2xl transition-all duration-300';
     card.style.background = 'linear-gradient(160deg, #121214 0%, #080808 100%)';
