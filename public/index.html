@@ -256,7 +256,7 @@
         <section id="screen-game" class="screen space-y-6">
             <div id="phaseStrip" class="phase-strip">
                 <span><span class="phase-dot"></span><span id="phaseLabel">ĐÊM</span></span>
-                <span class="flex items-center gap-3"><span id="phaseTimer" class="tabular-nums text-[var(--gold)]"></span><span id="phaseDay">Ngày 1</span><span id="myAvatarChip" class="text-lg leading-none" aria-hidden="true">🧑‍🌾</span></span>
+                <span class="flex items-center gap-3"><span id="phaseDay">Ngày 1</span><span id="myAvatarChip" class="text-lg leading-none" aria-hidden="true">🧑‍🌾</span></span>
             </div>
 
             <div id="eventBanner" class="event-banner hidden"></div>
@@ -325,6 +325,9 @@
 
             <button id="btnDayVote" onclick="startVoting()" class="btn-gold w-full py-4 rounded-2xl text-base hidden">
                 MỞ PHIẾU BẦU
+            </button>
+            <button id="btnSkipDay" onclick="skipDay()" class="btn-secondary w-full py-4 rounded-2xl text-base hidden">
+                Bỏ qua ngày
             </button>
             <p id="voteProgress" class="text-center text-xs text-[var(--muted)] hidden"></p>
 

@@ -6,12 +6,6 @@ const path = require('path');
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const TIMING = {
-    night: Number(process.env.NIGHT_MS || 90000),
-    day: Number(process.env.DAY_MS || 120000),
-    vote: Number(process.env.VOTE_MS || 60000)
-};
-
 const NIGHT_ORDER = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy', 'Thợ săn'];
 
 const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
@@ -28,10 +22,9 @@ let night = null;
 let lastProtected = null;
 let winner = null;
 let emptyTimer = null;
-let phaseDeadline = null;
-let phaseTimer = null;
 let chatHistory = [];
 let runoff = null;
+let skipDayVotes = {};
 
 const alive = () => players.filter(p => p.isAlive);
 const wolves = () => alive().filter(p => p.role === 'Ma Sói');
@@ -55,26 +48,9 @@ function emitPlayers() {
 function emitState() {
     io.emit('gameState', {
         phase, day, winner,
-        deadline: phaseDeadline,
         lastProtectedName: findPlayer(lastProtected) ? findPlayer(lastProtected).name : null
     });
     emitPlayers();
-}
-
-function clearPhaseTimer() {
-    if (phaseTimer) clearTimeout(phaseTimer);
-    phaseTimer = null;
-    phaseDeadline = null;
-}
-
-function startPhaseTimer(ms, onExpire) {
-    clearPhaseTimer();
-    phaseDeadline = Date.now() + ms;
-    io.emit('phaseDeadline', { deadline: phaseDeadline, phase });
-    phaseTimer = setTimeout(() => {
-        phaseTimer = null;
-        onExpire();
-    }, ms);
 }
 
 function sendPotionStatus(witch) {
@@ -99,7 +75,6 @@ function clearEmptyTimer() {
 // Ván bỏ dở mà không còn ai ở lại thì mở lại phòng sau 60 giây.
 function hardReset() {
     clearEmptyTimer();
-    clearPhaseTimer();
     chatHistory = [];
     runoff = null;
     players = [];
@@ -144,7 +119,6 @@ function endGame(result) {
     phase = 'over';
     votingOpen = false;
     runoff = null;
-    clearPhaseTimer();
     io.emit('gameOver', {
         winner,
         roles: players.map(p => ({
@@ -269,13 +243,11 @@ function resolveNight() {
     afterDeaths(() => {
         phase = 'day';
         night = null;
+        skipDayVotes = {};
         io.emit('nightSummary', { victim: victim ? victim.name : null, noKill: !!max });
         sendPotionStatus(players.find(p => p.isAlive && p.role === 'Phù thủy'));
         sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
-        startPhaseTimer(TIMING.day, () => {
-            if (phase === 'day' && !votingOpen) openVoting(alive(), false);
-        });
     });
 }
 
@@ -287,11 +259,25 @@ function openVoting(candidates, isRunoff) {
         players: candidates.map(p => ({ id: p.id, name: p.name, avatar: p.avatar })),
         runoff: isRunoff
     });
-    startPhaseTimer(TIMING.vote, () => resolveVote(true));
+}
+
+// Chuyển sang phase đêm tiếp theo (sau khi một ngày/vòng phiếu kết thúc).
+function beginNextNight() {
+    day++;
+    phase = 'night';
+    night = {
+        wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
+        step: 0,
+        order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r)),
+        skipVotes: {}
+    };
+    votes = {};
+    emitState();
+    nightProgress();
+    emitNightStep();
 }
 
 function resolveVote(auto) {
-    clearPhaseTimer();
     votingOpen = false;
     if (auto) alive().forEach(p => { if (!votes[p.id]) votes[p.id] = '__blank__'; });
 
@@ -343,19 +329,7 @@ function resolveVote(auto) {
     }
 
     afterDeaths(() => {
-        day++;
-        phase = 'night';
-        night = {
-            wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
-            step: 0,
-            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r)),
-            skipVotes: {}
-        };
-        votes = {};
-        emitState();
-        nightProgress();
-        emitNightStep();
-        startPhaseTimer(TIMING.night, () => resolveNight());
+        beginNextNight();
     });
 }
 
@@ -462,6 +436,7 @@ io.on('connection', (socket) => {
         day = 1;
         phase = 'day';
         night = null;
+        skipDayVotes = {};
 
         players.forEach(p => {
             if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role);
@@ -472,9 +447,6 @@ io.on('connection', (socket) => {
         sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
         sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
-        startPhaseTimer(TIMING.day, () => {
-            if (phase === 'day' && !votingOpen) openVoting(alive(), false);
-        });
     });
 
     // --- Hành động ban đêm ---
@@ -550,6 +522,17 @@ io.on('connection', (socket) => {
         }
     });
 
+    socket.on('skipDay', () => {
+        const p = playerFromSocket(socket);
+        if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
+        skipDayVotes[p.id] = true;
+        io.emit('skipDayProgress', { count: Object.keys(skipDayVotes).length, total: alive().length });
+        if (Object.keys(skipDayVotes).length === alive().length) {
+            skipDayVotes = {};
+            beginNextNight();
+        }
+    });
+
     socket.on('endNight', () => {
         const p = playerFromSocket(socket);
         if (!p || phase !== 'night' || !night || !p.isAlive) return;
@@ -621,7 +604,6 @@ io.on('connection', (socket) => {
 
     socket.on('resetToLobby', () => {
         if (!requireHost(socket) || phase !== 'over') return;
-        clearPhaseTimer();
         chatHistory = [];
         runoff = null;
         phase = 'lobby';

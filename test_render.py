@@ -29,7 +29,7 @@ async def clean_room(browser):
 async def finish_night(page):
     """Chủ phòng bấm 'Tiếp' qua từng lượt vai trò cho tới khi sang ban ngày."""
     for _ in range(8):
-        if await page.locator("#phaseLabel").inner_text() == "BAN NGÀY":
+        if await page.locator("#phaseLabel").inner_text() == "BAN NGAY":
             return
         if await page.locator("#btnEndNight").is_visible():
             try:
@@ -38,7 +38,7 @@ async def finish_night(page):
                 pass
         try:
             await page.wait_for_function(
-                "document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=2500)
+                "document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=2500)
             return
         except Exception:
             pass
@@ -111,7 +111,7 @@ async def scenario_lynch_wolf(browser):
     assert await pages[0].locator("#btnEndNight").is_visible()
     await finish_night(pages[0])
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     print("  [OK] Ket thuc dem 1 -> Ban ngay")
 
     # Vote: everyone except wolf votes for the wolf; wolf votes blank.
@@ -126,7 +126,7 @@ async def scenario_lynch_wolf(browser):
     await pages[0].wait_for_selector("#screen-over.active", timeout=10000)
     winner = await pages[0].locator("#winnerTitle").inner_text()
     print("  [RESULT]", winner)
-    assert "DÂN LÀNG" in winner, "Villagers must win after wolf is lynched"
+    assert "Dân làng" in winner, "Villagers must win after wolf is lynched"
     await pages[0].wait_for_timeout(300)
     revealed = await pages[0].locator("#roleRevealList").inner_text()
     assert "Ma Sói" in revealed, "Roles must be revealed at game over"
@@ -176,7 +176,7 @@ async def scenario_night_kill(browser):
     await finish_night(pages[0])
 
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     banner = await pages[0].locator("#eventBanner").inner_text()
     print("  [RESULT]", banner)
     assert victim in banner and "đã chết" in banner, f"Expected {victim} to die"
@@ -249,7 +249,7 @@ async def scenario_witch_hunter(browser):
     errors[:] = [e for e in errors if "đã hành động xong" not in e]
     await pages[0].click("#btnEndNight")
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     rows = await pages[0].locator("#playerList").inner_text()
     print("  [DEBUG rows]", rows.replace("\n", " | "))
     print("  [DEBUG banner]", await pages[0].locator("#eventBanner").inner_text())
@@ -271,7 +271,7 @@ async def scenario_witch_hunter(browser):
     await pages[hunter].locator("#hunterButtons .action-btn").filter(has_text=target2).first.click()
     await finish_night(pages[0])
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     rows = await pages[0].locator("#playerList").inner_text()
     assert f"{target2}💀" in rows
     assert "Đạn: 2/4" in await pages[hunter].locator("#hunterAmmo").inner_text()
@@ -289,7 +289,7 @@ async def scenario_stale_game_reset(browser):
     await pages[0].click("#btnStartGame")
     await roles_of(pages)
     await finish_night(pages[0])
-    await pages[0].wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+    await pages[0].wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     for c in contexts:
         await c.close()
     await asyncio.sleep(2)
@@ -407,7 +407,7 @@ async def scenario_chat_and_timer(browser):
 
     await finish_night(pages[0])
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     await pages[0].click("#tabDay")
     await pages[0].fill("#chatInput", "Chao ban ngay")
     await pages[0].locator("#chatPanel button:has-text('Gửi')").click()
@@ -429,7 +429,7 @@ async def scenario_runoff(browser):
     await roles_of(pages)
     await finish_night(pages[0])
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     await pages[0].click("#btnDayVote")
     for page in pages:
         await page.wait_for_selector("#votingArea:not(.hidden)", timeout=10000)
@@ -493,7 +493,7 @@ async def scenario_night_order(browser):
     await pages[0].click("#btnEndNight")  # hunter -> resolve
 
     for page in pages:
-        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=10000)
+        await page.wait_for_function("document.getElementById('phaseLabel').textContent === 'BAN NGAY'", timeout=10000)
     banner = await pages[0].locator("#eventBanner").inner_text()
     print("  [RESULT]", banner)
     assert victim in banner and "đã chết" in banner
