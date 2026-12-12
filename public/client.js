@@ -113,7 +113,6 @@ let witchActed = false;
 let hunterBullets = 0;
 let hunterCanShoot = false;
 let nightStepRole = null;
-let deadline = null;
 let chatHistory = [];
 let chatChannel = 'day';
 let seerNotes = [];
@@ -204,20 +203,6 @@ function toggleSound() {
     if (soundOn) beep('tap');
 }
 $('btnSound').textContent = soundOn ? '🔊 Tắt âm thanh' : '🔇 Bật âm thanh';
-
-function setDeadline(value) {
-    deadline = value ? Number(value) : null;
-    updateTimer();
-}
-
-function updateTimer() {
-    const el = $('phaseTimer');
-    if (!el) return;
-    if (!deadline || gamePhase === 'lobby' || gamePhase === 'over') { el.textContent = ''; return; }
-    const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-    el.textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
-}
-setInterval(updateTimer, 250);
 
 function setChatChannel(channel) {
     chatChannel = channel;
@@ -335,6 +320,7 @@ function startGame() { socket.emit('startGame'); }
 function startVoting() { socket.emit('startVoting'); }
 function endNight() { socket.emit('endNight'); }
 function resetToLobby() { socket.emit('resetToLobby'); }
+function skipDay() { socket.emit('skipDay'); }
 
 function submitVote(targetId) {
     socket.emit('submitVote', targetId);
@@ -414,7 +400,6 @@ socket.on('gameState', (state) => {
     if (!hasJoined) return;
     prevPhase = gamePhase;
     gamePhase = state.phase;
-    setDeadline(state.deadline);
     lastProtectedName = state.lastProtectedName || null;
     renderPotions();
     renderSeerNotes();
@@ -450,10 +435,12 @@ socket.on('gameState', (state) => {
     renderHunterPanel();
     if (gamePhase !== 'day') {
         $('btnDayVote').classList.add('hidden');
+        $('btnSkipDay').classList.add('hidden');
         $('votingArea').classList.add('hidden');
     }
     if (gamePhase === 'day') {
         $('btnDayVote').classList.toggle('hidden', !isHost || amDead);
+        $('btnSkipDay').classList.toggle('hidden', amDead);
     }
     $('nightHostControls').classList.toggle('hidden', !(gamePhase === 'night' && isHost && !amDead));
     $('btnReset').classList.toggle('hidden', !(gamePhase === 'over' && isHost));
@@ -491,8 +478,6 @@ socket.on('nightStep', ({ role, label, index, total }) => {
     renderNightPanel();
     renderHunterPanel();
 });
-
-socket.on('phaseDeadline', ({ deadline: value }) => setDeadline(value));
 
 socket.on('chatHistory', (list) => {
     chatHistory = list.slice(-80);
@@ -593,10 +578,21 @@ socket.on('startVoting', (payload) => {
         box.appendChild(b);
     });
     $('votingArea').classList.remove('hidden');
+    $('btnSkipDay').classList.add('hidden');
 });
 
 socket.on('voteProgress', ({ count, total }) => {
     $('voteProgress').textContent = `Đã bỏ phiếu: ${count}/${total}`;
+});
+
+socket.on('skipDayProgress', ({ count, total }) => {
+    $('voteProgress').classList.remove('hidden');
+    $('voteProgress').textContent = `Đã bỏ qua ngày: ${count}/${total}`;
+});
+
+socket.on('skipProgress', ({ count, total }) => {
+    $('voteProgress').classList.remove('hidden');
+    $('voteProgress').textContent = `Đã bỏ qua đêm: ${count}/${total}`;
 });
 
 socket.on('voteResult', (result) => {
@@ -663,6 +659,11 @@ function renderNightPanel() {
     if (nightStepRole && myRole !== nightStepRole) {
         $('nightTitle').textContent = 'ĐANG CHỜ LƯỢT';
         $('nightHint').textContent = `Đang chờ ${nightStepRole} trong đêm nay...`;
+        const skipBtn = document.createElement('button');
+        skipBtn.className = 'action-btn w-full py-3 rounded-xl text-sm';
+        skipBtn.textContent = 'Bỏ qua đêm';
+        skipBtn.onclick = () => socket.emit('skipNight');
+        box.appendChild(skipBtn);
         return;
     }
 
