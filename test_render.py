@@ -29,11 +29,19 @@ async def clean_room(browser):
 async def finish_night(page):
     """Chủ phòng bấm 'Tiếp' qua từng lượt vai trò cho tới khi sang ban ngày."""
     for _ in range(8):
-        if await page.locator("#btnEndNight").is_visible():
-            await page.click("#btnEndNight")
-        await page.wait_for_timeout(200)
         if await page.locator("#phaseLabel").inner_text() == "BAN NGÀY":
             return
+        if await page.locator("#btnEndNight").is_visible():
+            try:
+                await page.click("#btnEndNight", timeout=3000)
+            except Exception:
+                pass
+        try:
+            await page.wait_for_function(
+                "document.getElementById('phaseLabel').textContent === 'BAN NGÀY'", timeout=2500)
+            return
+        except Exception:
+            pass
     raise AssertionError("Không chuyển được sang ban ngày")
 
 
@@ -43,8 +51,17 @@ async def advance_to_role(page, role):
         if role.upper() in (await page.locator("#nightStepLabel").inner_text()).upper():
             return
         if await page.locator("#btnEndNight").is_visible():
-            await page.click("#btnEndNight")
-        await page.wait_for_timeout(200)
+            try:
+                await page.click("#btnEndNight", timeout=3000)
+            except Exception:
+                pass
+        try:
+            await page.wait_for_function(
+                "(r) => document.getElementById('nightStepLabel').textContent.toUpperCase().includes(r)",
+                arg=role.upper(), timeout=2500)
+            return
+        except Exception:
+            pass
     raise AssertionError(f"Không tới lượt {role}")
 
 
@@ -448,11 +465,14 @@ async def scenario_night_order(browser):
     victim = next(n for n in names if n not in wolf_names)
     await pages[wolf].locator("#nightButtons .action-btn").filter(has_text=victim).first.click()
     await pages[0].click("#btnEndNight")  # wolf -> seer
+    await pages[seer].wait_for_function("document.getElementById('nightTitle').textContent.includes('SOI CHIẾU')", timeout=5000)
     await pages[seer].locator("#nightButtons .action-btn").first.click()
     await pages[0].click("#btnEndNight")  # seer -> protect
-    guard_target = next(n for n in names if n != victim)
+    await pages[guard].wait_for_function("document.getElementById('nightTitle').textContent.includes('DỰNG KHIÊN')", timeout=5000)
+    guard_target = next(n for n in names if n != victim and n not in wolf_names)
     await pages[guard].locator("#nightButtons .action-btn").filter(has_text=guard_target).first.click()
     await pages[0].click("#btnEndNight")  # protect -> witch
+    await pages[witch].wait_for_function("document.getElementById('nightTitle').textContent.includes('THUỐC')", timeout=5000)
     await pages[witch].locator("#nightButtons .action-btn").filter(has_text="Không dùng thuốc").first.click()
     await pages[0].click("#btnEndNight")  # witch -> resolve
 
