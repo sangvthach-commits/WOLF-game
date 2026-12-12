@@ -459,12 +459,8 @@ io.on('connection', (socket) => {
         runoff = null;
         chatHistory = [];
         day = 1;
-        phase = 'night';
-        night = {
-            wolfVotes: {}, protect: null, seer: null, witch: null, hunterShot: null, done: {},
-            step: 0,
-            order: NIGHT_ORDER.filter(r => players.some(p => p.isAlive && p.role === r))
-        };
+        phase = 'day';
+        night = null;
 
         players.forEach(p => {
             if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role);
@@ -475,9 +471,9 @@ io.on('connection', (socket) => {
         sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
         sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
-        nightProgress();
-        emitNightStep();
-        startPhaseTimer(TIMING.night, () => resolveNight());
+        startPhaseTimer(TIMING.day, () => {
+            if (phase === 'day' && !votingOpen) openVoting(alive(), false);
+        });
     });
 
     // --- Hành động ban đêm ---
@@ -500,16 +496,22 @@ io.on('connection', (socket) => {
             night.wolfVotes[p.id] = target.id;
             night.done[p.id] = true;
             updateWitchVictim();
+        } else if (type === 'wolf' && p.role === 'Ma Sói' && action.choice === 'skip') {
+            night.done[p.id] = true;
         } else if (type === 'seer' && p.role === 'Tiên tri' && target && target.isAlive && target.id !== p.id) {
             night.seer = target.id;
             night.done[p.id] = true;
             socket.emit('seerResult', { name: target.name, isWolf: target.role === 'Ma Sói', day });
+        } else if (type === 'seer' && p.role === 'Tiên tri' && action.choice === 'skip') {
+            night.done[p.id] = true;
         } else if (type === 'protect' && p.role === 'Bảo vệ' && target && target.isAlive) {
             if (lastProtected && target.id === lastProtected) {
                 socket.emit('errorMsg', 'Không được bảo vệ cùng người hai đêm liên tiếp.');
                 return;
             }
             night.protect = target.id;
+            night.done[p.id] = true;
+        } else if (type === 'protect' && p.role === 'Bảo vệ' && action.choice === 'skip') {
             night.done[p.id] = true;
         } else if (type === 'witch' && p.role === 'Phù thủy') {
             const choice = action.choice;
@@ -528,6 +530,8 @@ io.on('connection', (socket) => {
             p.bullets--;
             night.done[p.id] = true;
             sendHunterStatus(p);
+        } else if (type === 'hunter' && p.role === 'Thợ săn' && action.choice === 'skip') {
+            night.done[p.id] = true;
         } else if (type === 'skip') {
             night.done[p.id] = true;
         }
@@ -535,16 +539,26 @@ io.on('connection', (socket) => {
     });
 
     socket.on('endNight', () => {
-        if (!requireHost(socket) || phase !== 'night' || !night) return;
-        if (night.step < night.order.length) {
-            console.log('Advancing night step to:', night.step + 1);
-        night.step++;
-            updateWitchVictim();
-            emitNightStep();
-            nightProgress();
-        } else {
+        const p = playerFromSocket(socket);
+        if (!p || phase !== 'night' || !night || !p.isAlive) return;
+
+        // Đã hết lượt tất cả vai trò có chức năng: bất kỳ ai còn sống cũng có thể kết thúc đêm.
+        if (night.step >= night.order.length) {
             resolveNight();
+            return;
         }
+
+        // Chưa hết lượt: chỉ chủ phòng có thể bật nhanh sang lượt tiếp theo.
+        if (!requireHost(socket)) {
+            socket.emit('errorMsg', `Chưa đến lượt kết thúc đêm. Đang chờ ${night.order[night.step]}.`);
+            return;
+        }
+
+        console.log('Advancing night step to:', night.step + 1);
+        night.step++;
+        updateWitchVictim();
+        emitNightStep();
+        nightProgress();
     });
 
     // --- Trò chuyện trong ván ---
