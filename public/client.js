@@ -12,21 +12,29 @@ if (!myId) {
 let myName = '';
 let hasJoined = false;
 let mySocketId = null;
-const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸'];
+const AVATARS = ['A','K','M','H','T','L','D','N','V','S'];
+const AVATAR_LEGACY = {'Sói':'S','Dân':'N','':'D','':'H','':'M','':'L','':'K','':'T','':'V','':'A'};
+function normalizeAvatar(v){ return AVATARS.includes(v) ? v : (AVATAR_LEGACY[v] || AVATARS[0]); }
 let myAvatar = localStorage.getItem('wolf_avatar');
-if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
+myAvatar = normalizeAvatar(myAvatar); localStorage.setItem('wolf_avatar', myAvatar);
 const $ = id => document.getElementById(id);
 
 function showNotification(msg) {
   Toastify({
     text: msg,
-    duration: 3000,
+    duration: 2800,
     close: true,
     gravity: "top",
     position: "right",
     stopOnFocus: true,
     style: {
-      background: "linear-gradient(to right, #00b09b, #96c93d)",
+      background: "linear-gradient(180deg, #2a2320, #171413)",
+      color: "#EAE0CC",
+      border: "1px solid rgba(201,162,74,0.35)",
+      boxShadow: "0 12px 30px rgba(0,0,0,0.35)",
+      borderRadius: "12px",
+      fontFamily: "Be Vietnam Pro, sans-serif",
+      fontSize: "13px"
     },
   }).showToast();
 }
@@ -39,8 +47,12 @@ function renderAvatarPicker() {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'avatar-choice' + (a === myAvatar ? ' selected' : '');
-        b.textContent = a;
-        b.title = a;
+        b.setAttribute('aria-label', 'Chọn dấu ấn ' + a);
+        b.setAttribute('aria-pressed', a === myAvatar ? 'true' : 'false');
+        const inner = document.createElement('span');
+        inner.className = 'av-inner';
+        inner.textContent = a;
+        b.appendChild(inner);
         b.onclick = () => {
             myAvatar = a;
             localStorage.setItem('wolf_avatar', a);
@@ -53,47 +65,47 @@ renderAvatarPicker();
 
 const roleDetails = {
     'Ma Sói': {
-        icon: '🐺', cardClass: 'role-card-werewolf', titleColor: 'text-[#E06A6A]',
+        icon: 'S', cardClass: 'role-card-werewolf', titleClass: 'is-wolf',
         badgeColor: 'badge-wolf', badgeText: 'Phe Sói',
         team: 'Bạn thuộc phe Ma Sói',
-        desc: 'Mỗi đêm, cả bầy cùng chọn một người để cắn. Nếu phe Sói bằng số dân, Sói thắng.',
+        desc: 'Mỗi đêm, cả bầy cùng chọn một người để cắn. Nếu số Sói bằng số dân, phe Sói thắng.',
         tip: 'Mẹo: Ban ngày hãy tỏ ra bình thường, phối hợp với đồng bọn và đừng để bị nghi ngờ.'
     },
     'Tiên tri': {
-        icon: '🔮', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        icon: 'T', cardClass: 'role-card-special', titleClass: 'is-special',
         badgeColor: 'badge-special', badgeText: 'Phe Dân',
         team: 'Bạn thuộc phe Dân Làng',
-        desc: 'Mỗi đêm, bạn được soi một người để biết họ là Sói hay Người.',
+        desc: 'Mỗi đêm, bạn được soi một người để biết họ là Sói hay không phải Sói.',
         tip: 'Mẹo: Ghi nhớ kết quả soi và chia sẻ thông tin đúng lúc để dân tin bạn.'
     },
     'Bảo vệ': {
-        icon: '🛡️', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        icon: 'B', cardClass: 'role-card-special', titleClass: 'is-special',
         badgeColor: 'badge-special', badgeText: 'Phe Dân',
         team: 'Bạn thuộc phe Dân Làng',
         desc: 'Mỗi đêm, bạn chọn một người để bảo vệ khỏi bị Sói cắn. Không được bảo vệ cùng một người hai đêm liên tiếp.',
-        tip: 'Mẹo: Đoán ai là mục tiêu của Sói. Bạn có thể tự bảo vệ mình khi cần.'
+        tip: 'Mẹo: Đoán mục tiêu của Sói. Bạn có thể tự bảo vệ mình khi cần.'
     },
     'Phù thủy': {
-        icon: '🧪', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        icon: 'P', cardClass: 'role-card-special', titleClass: 'is-special',
         badgeColor: 'badge-special', badgeText: 'Phe Dân',
         team: 'Bạn thuộc phe Dân Làng',
         desc: 'Bạn có 1 bình cứu và 1 bình độc, mỗi bình dùng một lần trong cả ván.',
         tip: 'Mẹo: Đừng vội dùng thuốc sớm. Bình cứu đúng lúc có thể lật cả ván.'
     },
     'Thợ săn': {
-        icon: '🏹', cardClass: 'role-card-special', titleColor: 'text-[var(--gold)]',
+        icon: 'X', cardClass: 'role-card-special', titleClass: 'is-special',
         badgeColor: 'badge-special', badgeText: 'Phe Dân',
         team: 'Bạn thuộc phe Dân Làng',
         desc: 'Bạn có 4 viên đạn. Mỗi đêm có thể bắn một người (hoặc bỏ qua). Bắn trúng Sói được bắn tiếp.',
-        tip: 'Mẹo: Đừng bắn bừa. Chờ thông tin rõ rồi ra tay để không hại dân.'
+        tip: 'Mẹo: Đừng bắn bừa. Chỉ ra tay khi có đủ cơ sở để không hại dân.'
     },
     'Dân thường': {
-        icon: '🧑‍🌾', cardClass: 'role-card-villager', titleColor: 'text-[#f0ece6]',
+        icon: 'D', cardClass: 'role-card-villager', titleClass: '',
         badgeColor: 'badge-villager', badgeText: 'Phe Dân',
         team: 'Bạn thuộc phe Dân Làng',
         desc: 'Bạn không có năng lực đêm, nhưng phiếu bầu và lập luận ban ngày của bạn rất quan trọng.',
         tip: 'Mẹo: Quan sát ai im lặng, ai nói mâu thuẫn, và phối hợp với dân để tìm Sói.'
-    },
+    }
 };
 
 let myRole = null;
@@ -114,20 +126,35 @@ let gameSettings = { hideDeadRoles: true, roles: { villager: true, seer: true, g
 let seerNotes = [];
 let myPotions = { save: true, kill: true };
 let lastProtectedName = null;
-let soundOn = localStorage.getItem('wolf_sound') === '1';
+let soundOn = (localStorage.getItem('ww_sound') ?? localStorage.getItem('wolf_sound')) !== '0'; // legacy alias
 let audioCtx = null;
-let soundEnabled = localStorage.getItem('ww_sound') !== '0';
+let soundEnabled = (localStorage.getItem('ww_sound') ?? localStorage.getItem('wolf_sound')) !== '0';
 function switchScreen(screenId) {
-    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-    $(screenId).classList.add('active');
+    document.querySelectorAll('.screen').forEach(s => {
+        s.classList.remove('active');
+        s.style.display = 'none';
+    });
+    const el = $(screenId);
+    if (!el) return;
+    el.classList.add('active');
+    el.style.display = 'block';
 }
 
 function toggleSound() {
     soundEnabled = !soundEnabled;
+    soundOn = soundEnabled;
     localStorage.setItem('ww_sound', soundEnabled ? '1' : '0');
-    const b = $('soundBtn');
-    if (b) b.textContent = soundEnabled ? '🔊' : '🔇';
+    localStorage.setItem('wolf_sound', soundEnabled ? '1' : '0');
+    updateSoundButtons();
+    if (soundEnabled) beep('tap');
     showNotification(soundEnabled ? 'Đã bật âm thanh' : 'Đã tắt âm thanh');
+}
+function updateSoundButtons() {
+    const label = soundEnabled ? 'Âm thanh: Bật' : 'Âm thanh: Tắt';
+    const b = $('soundBtn');
+    if (b) b.textContent = label;
+    const b2 = $('btnSoundFooter');
+    if (b2) b2.textContent = label;
 }
 function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (_) {} }
 function setConnStatus(state) {
@@ -222,7 +249,7 @@ async function copyInviteLink() {
         sel.addRange(range);
         document.execCommand('copy');
     }
-    $('btnCopyLink').textContent = 'Đã sao chép ✓';
+    $('btnCopyLink').textContent = 'Đã sao chép ';
 }
 
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeQR(); });
@@ -273,10 +300,10 @@ function beep(kind) {
 function toggleSound() {
     soundOn = !soundOn;
     localStorage.setItem('wolf_sound', soundOn ? '1' : '0');
-    $('btnSound').textContent = soundOn ? '🔊 Tắt âm thanh' : '🔇 Bật âm thanh';
+    updateSoundButtons();
     if (soundOn) beep('tap');
 }
-$('btnSound').textContent = soundOn ? '🔊 Tắt âm thanh' : '🔇 Bật âm thanh';
+updateSoundButtons();
 
 function setChatChannel(channel) {
     chatChannel = channel;
@@ -310,7 +337,7 @@ function renderChat() {
     chatHistory.filter(m => m.channel === chatChannel).forEach(m => {
         const row = document.createElement('div');
         row.className = `chat-msg ${m.channel}`;
-        row.textContent = `${m.avatar || AVATARS[0]} ${m.name}: ${m.text}`;
+        row.textContent = `${normalizeAvatar(m.avatar || AVATARS[0])} ${m.name}: ${m.text}`;
         log.appendChild(row);
     });
     log.scrollTop = log.scrollHeight;
@@ -322,9 +349,15 @@ function renderRoster(list) {
     box.innerHTML = '';
     list.forEach(p => {
         const chip = document.createElement('span');
-        chip.className = `roster-chip ${p.isAlive ? '' : 'dead'} ${p.id === myId ? 'me' : ''}`;
-        chip.title = `${p.name}${p.isAlive ? '' : ' — ' + p.role}`;
-        chip.textContent = `${p.avatar || AVATARS[0]} ${p.name}`;
+        chip.className = `roster-chip ${p.isAlive ? '' : 'dead'} ${p.id === myId ? 'me' : ''}`.trim();
+        chip.title = p.name + (p.isAlive ? '' : (p.role ? ' — ' + p.role : ' — Đã chết'));
+        const av = document.createElement('span');
+        av.className = 'av';
+        av.textContent = normalizeAvatar(p.avatar || AVATARS[0]);
+        const name = document.createElement('span');
+        name.textContent = p.name;
+        chip.appendChild(av);
+        chip.appendChild(name);
         box.appendChild(chip);
     });
 }
@@ -342,7 +375,7 @@ function renderSeerNotes() {
     seerNotes.forEach(n => {
         const row = document.createElement('div');
         row.className = n.isWolf ? 'text-[var(--blood-bright)]' : 'text-[var(--gold)]';
-        row.textContent = `Ngày ${n.day}: ${n.name} — ${n.isWolf ? 'Ma Sói 🐺' : 'Người 🧑‍🌾'}`;
+        row.textContent = `Ngày ${n.day}: ${n.name} — ${n.isWolf ? 'Ma Sói' : 'Dân làng'}`;
         box.appendChild(row);
     });
 }
@@ -354,7 +387,7 @@ function renderPotions() {
     box.classList.add('flex');
     box.innerHTML = '';
     if (myRole !== 'Phù thủy') return;
-    [['save', '🧪 Cứu'], ['kill', '☠️ Giết']].forEach(([key, label]) => {
+    [['save', ' Cứu'], ['kill', ' Giết']].forEach(([key, label]) => {
         const chip = document.createElement('span');
         chip.className = `potion-chip${myPotions[key] ? '' : ' used'}`;
         chip.textContent = label;
@@ -377,7 +410,7 @@ function renderTally(result) {
         const line = document.createElement('div');
         line.className = 'flex justify-between gap-2';
         const left = document.createElement('span');
-        left.textContent = `${row.avatar || AVATARS[0]} ${row.name}`;
+        left.textContent = `${normalizeAvatar(row.avatar || AVATARS[0])} ${row.name}`;
         const right = document.createElement('span');
         right.className = 'text-[var(--muted)]';
         right.textContent = (row.voters || []).join(', ') || '-';
@@ -463,7 +496,7 @@ function submitVote(targetId) {
     socket.emit('submitVote', targetId);
     document.querySelectorAll('#voteButtons .vote-btn').forEach(b => {
         b.disabled = true;
-        if (b.dataset.id === String(targetId)) { b.style.borderColor='rgba(212,168,67,0.7)'; b.style.background='rgba(212,168,67,0.12)'; b.textContent = '✓ ' + b.textContent.replace(/^✓\s*/, ''); }
+        if (b.dataset.id === String(targetId)) { b.style.borderColor='rgba(212,168,67,0.7)'; b.style.background='rgba(212,168,67,0.12)'; b.textContent = ' ' + b.textContent.replace(/^\s*/, ''); }
     });
     setActionHint('Bạn đã bỏ phiếu. Đang chờ những người khác...');
     setTimeout(() => { $('votingArea').classList.add('hidden'); }, 350);
@@ -518,33 +551,95 @@ socket.on('updatePlayerList', (list) => {
     const host = list[0];
     if ($('hostName')) $('hostName').textContent = host ? host.name : '—';
     if ($('lobbyStatus')) $('lobbyStatus').textContent = list.length >= 3 ? 'Sẵn sàng bắt đầu' : 'Chờ thêm người';
-    if ($('lobbyHintCount')) $('lobbyHintCount').textContent = list.length >= 3 ? 'Đủ người chơi' : ('Còn thiếu ' + (3 - list.length));
+    if ($('lobbyHintCount')) $('lobbyHintCount').textContent = list.length >= 3 ? `Đã đủ ${list.length} người` : ('Cần thêm ' + (3 - list.length));
     renderRolePreview(list.length);
     if ($('aliveCount')) { const aliveN = list.filter(p=>p.isAlive).length; $('aliveCount').textContent = gamePhase === 'lobby' ? '' : ('Còn sống: ' + aliveN + '/' + list.length); }
 
     list.forEach(p => {
         const li = document.createElement('li');
-        li.className = 'player-item px-4 py-3 flex items-center justify-between gap-2'
-            + (p.id === myId ? ' ring-1 ring-inset ring-[var(--blood)]' : '')
-            + (p.isAlive ? '' : ' opacity-50');
-        const nameHtml = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg leading-none" aria-hidden="true">${p.avatar || AVATARS[0]}</span><span class="font-medium text-sm truncate ${p.isAlive ? (p.id === myId ? 'text-[var(--blood-bright)]' : 'text-[var(--ink)]') : 'text-[var(--muted)] line-through'}">${p.name}</span></span>`;
-        const badges = [
-            p.isAlive ? '' : `<span class="text-xs">💀 ${p.role || 'Đã chết'}</span>`,
-            p.isHost ? '<span class="badge-host px-2 py-0.5 rounded">CHỦ PHÒNG</span>' : '',
-            p.id === myId ? '<span class="text-[10px] font-bold text-[var(--blood)]">(BẠN)</span>' : '',
-            p.disconnected ? '<span class="text-[10px] text-[var(--muted)]">mất kết nối</span>' : ''
-        ].filter(Boolean).join(' ');
-        li.innerHTML = `<span class="flex items-center gap-2 min-w-0">${nameHtml}</span><span class="flex items-center gap-2 shrink-0">${badges}</span>`;
+        li.className = 'player-item';
+        li.style.padding = '14px 16px';
+        li.style.display = 'flex';
+        li.style.alignItems = 'center';
+        li.style.justifyContent = 'space-between';
+        li.style.gap = '12px';
+        if (p.id === myId) li.style.boxShadow = 'inset 2px 0 0 rgba(201,162,74,0.7)';
+        if (!p.isAlive) li.style.opacity = '0.55';
+
+        const left = document.createElement('span');
+        left.style.display = 'flex';
+        left.style.alignItems = 'center';
+        left.style.gap = '10px';
+        left.style.minWidth = '0';
+
+        const av = document.createElement('span');
+        av.className = 'avatar-chip';
+        av.style.width = '34px';
+        av.style.height = '34px';
+        av.style.fontSize = '16px';
+        av.style.flex = '0 0 auto';
+        av.textContent = normalizeAvatar(p.avatar || AVATARS[0]);
+
+        const name = document.createElement('span');
+        name.style.fontSize = '14px';
+        name.style.fontWeight = '600';
+        name.style.whiteSpace = 'nowrap';
+        name.style.overflow = 'hidden';
+        name.style.textOverflow = 'ellipsis';
+        name.style.color = p.isAlive ? (p.id === myId ? '#F0DFAE' : '#EAE0CC') : '#8A8278';
+        if (!p.isAlive) name.style.textDecoration = 'line-through';
+        name.textContent = p.name;
+
+        left.appendChild(av);
+        left.appendChild(name);
+
+        const right = document.createElement('span');
+        right.style.display = 'flex';
+        right.style.alignItems = 'center';
+        right.style.gap = '8px';
+        right.style.flexShrink = '0';
+
+        const addBadge = (text, color, border, bg) => {
+            const b = document.createElement('span');
+            b.textContent = text;
+            b.style.fontSize = '10px';
+            b.style.fontWeight = '700';
+            b.style.letterSpacing = '0.08em';
+            b.style.textTransform = 'uppercase';
+            b.style.padding = '6px 8px';
+            b.style.borderRadius = '999px';
+            b.style.color = color;
+            b.style.border = `1px solid ${border}`;
+            b.style.background = bg;
+            right.appendChild(b);
+        };
+
+        if (!p.isAlive) addBadge(p.role || 'Đã chết', '#CFC5B4', 'rgba(255,255,255,0.12)', 'rgba(255,255,255,0.04)');
+        if (p.isHost) addBadge('Chủ phòng', '#EBD89A', 'rgba(201,162,74,0.35)', 'rgba(201,162,74,0.10)');
+        if (p.id === myId) addBadge('Bạn', '#F0B2A8', 'rgba(194,58,43,0.35)', 'rgba(140,29,29,0.12)');
+        if (p.disconnected) addBadge('Mất kết nối', '#A89F91', 'rgba(255,255,255,0.1)', 'transparent');
+
+        li.appendChild(left);
+        li.appendChild(right);
         ul.appendChild(li);
     });
 
-    $('btnStartGame').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
-    $('btnQR').classList.toggle('hidden', !(gamePhase === 'lobby' && isHost));
-    const copyBtn = $('btnCopyLobbyLink'); if (copyBtn) copyBtn.classList.toggle('hidden', !(gamePhase === 'lobby'));
-    $('waitText').classList.toggle('hidden', gamePhase === 'lobby' && isHost);
-    $('deadBanner').classList.toggle('hidden', !amDead);
-    if (amDead) {
-        $('deadBanner').innerHTML = `Bạn đã chết <span class="text-[var(--muted)]">— ${me.role}</span>. Bạn vẫn ở lại phòng để xem diễn biến.`;
+    const btnStart = $('btnStartGame');
+    const btnQR = $('btnQR');
+    const copyBtn = $('btnCopyLobbyLink');
+    const waitText = $('waitText');
+    if (btnStart) { const show = gamePhase === 'lobby' && isHost; btnStart.classList.toggle('hidden', !show); btnStart.style.display = show ? '' : 'none'; }
+    if (btnQR) { const show = gamePhase === 'lobby' && isHost; btnQR.classList.toggle('hidden', !show); btnQR.style.display = show ? '' : 'none'; }
+    if (copyBtn) { const show = gamePhase === 'lobby'; copyBtn.classList.toggle('hidden', !show); copyBtn.style.display = show ? '' : 'none'; }
+    if (waitText) { const show = !(gamePhase === 'lobby' && isHost); waitText.classList.toggle('hidden', !show); waitText.style.display = show ? '' : 'none'; }
+    const deadBanner = $('deadBanner');
+    if (deadBanner) {
+        deadBanner.classList.toggle('hidden', !amDead);
+        deadBanner.style.display = amDead ? '' : 'none';
+        if (amDead) {
+            deadBanner.innerHTML = '';
+            deadBanner.append(document.createTextNode('Bạn đã chết' + (me && me.role ? ` — ${me.role}` : '') + '. Bạn vẫn ở lại phòng để xem diễn biến.'));
+        }
     }
     renderSettings();
     renderNightPanel();
@@ -564,7 +659,7 @@ socket.on('gameState', (state) => {
     if (prevPhase !== gamePhase && (gamePhase === 'night' || gamePhase === 'day')) {
         beep(gamePhase);
         showNotification(`Bắt đầu pha: ${gamePhase === 'night' ? 'Đêm' : 'Ban Ngày'}`);
-        addEventLog(gamePhase === 'night' ? ('🌙 Đêm ' + state.day + ' bắt đầu.') : ('☀️ Ban ngày ' + state.day + ' bắt đầu.'));
+        addEventLog(gamePhase === 'night' ? (' Đêm ' + state.day + ' bắt đầu.') : (' Ban ngày ' + state.day + ' bắt đầu.'));
         setActionHint('');
     }
     const inGame = ['night', 'day', 'over'].includes(gamePhase);
@@ -656,7 +751,7 @@ socket.on('potionStatus', (potions) => {
 socket.on('seerResult', ({ name, isWolf, day }) => {
     seerNotes.push({ name, isWolf, day: day || 1 });
     renderSeerNotes();
-    showBanner(`${name} là ${isWolf ? 'MA SÓI 🐺' : 'NGƯỜI 🧑‍🌾'}`, isWolf ? 'blood' : 'gold');
+    showBanner(`${name} là ${isWolf ? 'MA SÓI Sói' : 'NGƯỜI Dân'}`, isWolf ? 'blood' : 'gold');
     const line = $('seerResultLine');
     if (line) line.textContent = `Kết quả: ${name} — ${isWolf ? 'Ma Sói' : 'Người'}`;
 });
@@ -678,13 +773,13 @@ socket.on('nightSummary', ({ victim, noKill }) => {
             ? 'Sáng hôm sau: không ai chết — nạn nhân đã được cứu hoặc được bảo vệ.'
             : 'Sáng hôm sau: không ai chết.';
     showBanner(text, victim ? 'blood' : 'gold');
-    addEventLog(victim ? ('☠️ ' + victim + ' đã chết trong đêm.') : '🌅 Đêm qua không có ai chết.');
+    addEventLog(victim ? (' ' + victim + ' đã chết trong đêm.') : ' Đêm qua không có ai chết.');
 });
 
 socket.on('playerDied', ({ name, role, reason }) => {
     const roleText = role ? ` (${role})` : '';
     showBanner(`${name}${roleText} ${reason}.`, 'blood');
-    addEventLog('💀 ' + name + roleText + ' ' + reason + '.');
+    addEventLog(' ' + name + roleText + ' ' + reason + '.');
     beep('death');
 });
 
@@ -738,7 +833,7 @@ socket.on('startVoting', (payload) => {
         const b = document.createElement('button');
         b.className = 'vote-btn px-4 py-3 rounded-xl text-sm font-medium truncate';
         b.dataset.id = String(p.id);
-        b.textContent = (p.avatar || '👤') + '  ' + p.name;
+        b.textContent = (p.avatar || '') + '  ' + p.name;
         b.onclick = () => submitVote(p.id);
         box.appendChild(b);
     });
@@ -778,9 +873,9 @@ socket.on('voteResult', (result) => {
             ? 'Chưa ngã phiếu — đang bỏ phiếu phụ.'
             : 'Không ai bị treo cổ (ngang phiếu hoặc phiếu trắng).';
     showBanner(text, result.lynched ? 'blood' : 'gold');
-    if (result.lynched) addEventLog('⚖️ ' + result.name + (result.role ? ' (' + result.role + ')' : '') + ' bị treo cổ.');
-    else if (result.runoff) addEventLog('⚖️ Phiếu ngang — bỏ phiếu phụ.');
-    else addEventLog('⚖️ Không ai bị treo cổ.');
+    if (result.lynched) addEventLog(' ' + result.name + (result.role ? ' (' + result.role + ')' : '') + ' bị treo cổ.');
+    else if (result.runoff) addEventLog(' Phiếu ngang — bỏ phiếu phụ.');
+    else addEventLog(' Không ai bị treo cổ.');
     if (!result.lynched && !result.runoff && gamePhase === 'day' && !amDead) {
         $('btnDayVote').classList.remove('hidden');
         $('btnSkipDay').classList.remove('hidden');
@@ -790,69 +885,134 @@ socket.on('voteResult', (result) => {
 });
 
 socket.on('gameOver', ({ winner, roles }) => {
-    addEventLog('🏁 Trò chơi kết thúc: ' + winner + ' thắng.');
-    vibrate([60,40,60,40,120]);
-    $('winnerTitle').textContent = winner === 'Ma Sói' ? 'MA SÓI THẮNG' : 'DÂN LÀNG THẮNG';
-    $('winnerTitle').className = `font-display text-4xl md:text-5xl font-black tracking-widest ${winner === 'Ma Sói' ? 'text-[#E06A6A]' : 'text-[var(--gold)]'}`;
-    $('winnerSub').textContent = winner === 'Ma Sói'
+    winnerName = winner;
+    gamePhase = 'over';
+    const overTitle = $('winnerTitle');
+    const overSub = $('winnerSub');
+    overTitle.textContent = winner === 'Ma Sói' ? 'Ma Sói Thắng' : 'Dân Làng Thắng';
+    overTitle.style.color = winner === 'Ma Sói' ? '#E07A6A' : '#EBD89A';
+    overSub.textContent = winner === 'Ma Sói'
         ? 'Bầy sói đã nuốt chửng ngôi làng. Đêm nay thuộc về bóng tối.'
         : 'Dân làng đã tìm ra Sói và sống sót. Bình minh đã trở lại.';
     const list = $('roleRevealList');
     list.innerHTML = '';
     roles.forEach(p => {
         const row = document.createElement('li');
-        const isWolf = p.role === 'Ma Sói';
-        row.innerHTML = `<span class="flex items-center gap-2 min-w-0"><span class="text-lg">${p.avatar || AVATARS[0]}</span><span class="truncate ${p.isHost ? 'text-[var(--gold)]' : 'text-[var(--ink)]'} font-medium">${p.name}${p.isHost ? ' · chủ phòng' : ''}</span></span><span class="role-pill ${isWolf ? 'border-[rgba(214,69,69,0.35)] text-[#ff9a9a]' : ''}">${p.role}</span>`;
+        row.className = 'reveal-item';
+        const left = document.createElement('div');
+        left.className = 'reveal-name';
+        const av = document.createElement('span');
+        av.className = 'avatar-chip';
+        av.style.width = '30px';
+        av.style.height = '30px';
+        av.style.fontSize = '14px';
+        av.textContent = normalizeAvatar(p.avatar || AVATARS[0]);
+        const name = document.createElement('span');
+        name.textContent = p.name + (p.isHost ? ' (Chủ phòng)' : '');
+        if (p.isHost) name.style.color = '#E6D39E';
+        left.appendChild(av);
+        left.appendChild(name);
+        const role = document.createElement('span');
+        role.className = 'reveal-role';
+        role.textContent = p.role;
+        if (p.role === 'Ma Sói') role.style.color = '#E7A79B';
+        row.appendChild(left);
+        row.appendChild(role);
         list.appendChild(row);
     });
-    $('hunterPanel').classList.add('hidden');
+    const hunterPanel = $('hunterPanel');
+    if (hunterPanel) { hunterPanel.classList.add('hidden'); hunterPanel.style.display = 'none'; }
     switchScreen('screen-over');
 });
 
 let roleHoldBound = false;
-function setRoleVisible(visible) {
+let holdRaf = null;
+let holdStart = 0;
+
+function setRoleVisible(visible, progress = 0) {
     const area = $('roleRevealArea');
     const overlay = $('roleHoldOverlay');
+    const bar = $('holdProgress');
+    const label = $('holdLabel');
+    const btn = $('btnHoldRole');
     if (area) {
-        area.style.filter = visible ? 'none' : 'blur(12px)';
-        area.style.opacity = visible ? '1' : '0';
+        area.classList.toggle('revealed', !!visible);
+        if (!visible) {
+            const blur = Math.max(0, 14 - (progress * 14));
+            const op = 0.18 + (progress * 0.82);
+            area.style.filter = `blur(${blur}px)`;
+            area.style.opacity = String(op);
+            area.style.transform = `scale(${0.985 + progress * 0.015})`;
+        } else {
+            area.style.filter = '';
+            area.style.opacity = '';
+            area.style.transform = '';
+        }
     }
-    if (overlay) overlay.style.display = visible ? 'none' : 'flex';
+    if (overlay) overlay.classList.toggle('hidden-overlay', !!visible);
+    if (bar) bar.style.width = visible ? '100%' : `${Math.round(progress * 100)}%`;
+    if (label) label.textContent = visible ? 'Đang mở vai trò...' : (progress > 0 ? 'Đang lật...' : 'Giữ để xem vai');
+    if (btn) btn.classList.toggle('holding', !!visible || progress > 0);
 }
+
+function startHoldReveal(e) {
+    if (e) e.preventDefault();
+    cancelHoldReveal(false);
+    holdStart = performance.now();
+    const duration = 420;
+    const step = (now) => {
+        const p = Math.min(1, (now - holdStart) / duration);
+        setRoleVisible(false, p);
+        if (p < 1) {
+            holdRaf = requestAnimationFrame(step);
+        } else {
+            setRoleVisible(true, 1);
+        }
+    };
+    holdRaf = requestAnimationFrame(step);
+}
+
+function cancelHoldReveal(reset = true) {
+    if (holdRaf) { cancelAnimationFrame(holdRaf); holdRaf = null; }
+    if (reset) setRoleVisible(false, 0);
+}
+
 function bindRoleHold() {
     if (roleHoldBound) return;
     const btn = $('btnHoldRole');
     if (!btn) return;
-    const show = (e) => { e.preventDefault(); setRoleVisible(true); };
-    const hide = () => setRoleVisible(false);
+    const show = (e) => startHoldReveal(e);
+    const hide = () => cancelHoldReveal(true);
     btn.addEventListener('pointerdown', show);
     btn.addEventListener('pointerup', hide);
     btn.addEventListener('pointerleave', hide);
     btn.addEventListener('pointercancel', hide);
-    btn.addEventListener('mousedown', show);
-    btn.addEventListener('mouseup', hide);
-    btn.addEventListener('mouseleave', hide);
-    btn.addEventListener('touchstart', show, { passive: false });
-    btn.addEventListener('touchend', hide);
-    btn.addEventListener('touchcancel', hide);
+    btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setRoleVisible(true, 1); } });
+    btn.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); cancelHoldReveal(true); } });
     roleHoldBound = true;
 }
 
 function renderRoleCard(role) {
     const info = roleDetails[role] || roleDetails['Dân thường'] || Object.values(roleDetails)[0];
     const card = $('roleCard');
-    card.className = 'relative rounded-3xl p-6 md:p-8 text-center role-reveal overflow-hidden shadow-2xl transition-all duration-300';
-    card.style.background = 'linear-gradient(160deg, #121214 0%, #080808 100%)';
-    card.classList.add(info.cardClass);
-    $('roleIcon').textContent = info.icon;
-    $('roleTitle').textContent = role;
-    $('roleTitle').className = `font-display text-3xl md:text-4xl font-black tracking-wider uppercase ${info.titleColor}`;
+    card.className = 'role-card ' + (info.cardClass || 'role-card-villager');
+    const icon = $('roleIcon');
+    if (icon) icon.textContent = info.icon;
+    const title = $('roleTitle');
+    title.textContent = role;
+    title.className = 'role-title ' + (info.titleClass || '');
     $('roleDesc').textContent = info.desc;
-    $('roleBadge').textContent = info.badgeText;
-    $('roleBadge').className = `inline-block px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full ${info.badgeColor}`;
+    const badge = $('roleBadge');
+    badge.textContent = info.badgeText;
+    badge.className = 'role-badge ' + (info.badgeColor || '');
     const teamEl = $('roleTeam'); if (teamEl) teamEl.textContent = info.team || '';
     const tipEl = $('roleTip'); if (tipEl) tipEl.textContent = info.tip || '';
-    $('hostAccent').classList.toggle('hidden', !isHost);
+    const hostAccent = $('hostAccent');
+    if (hostAccent) {
+        hostAccent.classList.toggle('hidden', !isHost);
+        hostAccent.style.display = isHost ? '' : 'none';
+    }
+    setRoleVisible(false, 0);
 }
 
 function actionRow(label, fn) {

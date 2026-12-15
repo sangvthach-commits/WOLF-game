@@ -1,0 +1,20 @@
+{
+  "job": "ma-soi-ui-upgrade",
+  "state": "done",
+  "owner": "web-studio-lead",
+  "created_at": "2026-04-08",
+  "updated_at": "2026-04-08",
+  "scope": [
+    "public/index.html",
+    "public/client.js (UI render only)",
+    "public/tailwind.css",
+    "public/fonts.css",
+    "tailwind.css",
+    "tailwind.input.css"
+  ],
+  "qa": {
+    "lint": "pass",
+    "score": "89/100",
+    "result": "PASS"
+  }
+}
