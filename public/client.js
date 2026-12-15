@@ -113,7 +113,11 @@ let gamePhase = 'lobby';
 let prevPhase = 'lobby';
 let isHost = false;
 let amDead = false;
+let isGMPlayer = false;
+let gmRoster = [];
+let gameSettingsState = { mode: 'auto', gmId: null, gmName: null };
 let aliveCache = [];
+let lastPlayerList = [];
 let wolfIds = new Set();
 let nightVictimName = null;
 let witchActed = false;
@@ -454,13 +458,36 @@ function renderSettings() {
     const canEdit = isHost && gamePhase === 'lobby';
     map.forEach(([id]) => { const el = $(id); if (el) el.disabled = !canEdit; });
     const note = $('settingsNote');
-    if (note) note.textContent = canEdit ? 'Chủ phòng có thể bật/tắt vai và luật ẩn vai người chết.' : 'Chỉ chủ phòng mới chỉnh được cài đặt.';
+    if (note) note.textContent = canEdit ? 'Chủ phòng có thể bật/tắt vai, luật ẩn vai và chọn chế độ quản trò.' : 'Chỉ chủ phòng mới chỉnh được cài đặt.';
     const box = $('lobbySettings');
     if (box) box.classList.toggle('opacity-80', !canEdit);
+
+    const manual = (gameSettingsState && gameSettingsState.mode) === 'manual';
+    const gmCb = $('setManualGM');
+    if (gmCb) { gmCb.checked = manual; gmCb.disabled = !canEdit; }
+    const wrap = $('gmSelectWrap');
+    if (wrap) { wrap.classList.toggle('hidden', !manual); wrap.style.display = manual ? 'grid' : 'none'; }
+    const sel = $('gmSelect');
+    if (sel) {
+        sel.disabled = !canEdit;
+        const current = (gameSettingsState && gameSettingsState.gmId) || '';
+        const opts = (Array.isArray(lastPlayerList) && lastPlayerList.length ? lastPlayerList : (Array.isArray(aliveCache) ? aliveCache : []));
+        const wanted = '<option value="">-- Chọn quản trò --</option>' + opts.map(p => '<option value="' + p.id + '">' + p.name + (p.isHost ? ' (Chủ phòng)' : '') + '</option>').join('');
+        if (sel.dataset.sig !== wanted) { sel.innerHTML = wanted; sel.dataset.sig = wanted; }
+        if (current) sel.value = current;
+    }
 }
 
 function updateSetting(key, value) {
     if (!isHost || gamePhase !== 'lobby') return;
+    if (key === 'mode') {
+        socket.emit('updateSettings', { mode: value === 'manual' ? 'manual' : 'auto' });
+        return;
+    }
+    if (key === 'gmId') {
+        socket.emit('updateSettings', { gmId: value || null });
+        return;
+    }
     socket.emit('updateSettings', { [key]: !!value });
 }
 
@@ -545,6 +572,7 @@ socket.on('updatePlayerList', (list) => {
     $('playerCount').textContent = `${list.length}/15`;
     renderRoster(list);
     aliveCache = list.filter(p => p.isAlive);
+    lastPlayerList = list.slice();
     isHost = list.length > 0 && list[0].id === myId;
     const me = list.find(p => p.id === myId);
     amDead = !!me && !me.isAlive && gamePhase !== 'lobby';
@@ -643,18 +671,22 @@ socket.on('updatePlayerList', (list) => {
     }
     renderSettings();
     renderNightPanel();
+    renderGMPanel();
 });
 
 socket.on('gameState', (state) => {
     if (!hasJoined) return;
     prevPhase = gamePhase;
     gamePhase = state.phase;
+    if (state.settings) gameSettings = { ...gameSettings, ...state.settings };
+    gameSettingsState = { mode: state.mode || (state.settings && state.settings.mode) || 'auto', gmId: state.gmId || (state.settings && state.settings.gmId) || null, gmName: state.gmName || null };
     lastProtectedName = state.lastProtectedName || null;
     renderPotions();
     renderSeerNotes();
     if (gamePhase === 'day' && chatChannel === 'wolf') chatChannel = 'day';
     if (gamePhase === 'night' && myRole === 'Ma Sói' && chatChannel === 'day') chatChannel = 'wolf';
     setChatChannel(chatChannel);
+    renderGMPanel();
     if (prevPhase === 'lobby' && gamePhase !== 'lobby') { eventLog = []; renderEventLog(); }
     if (prevPhase !== gamePhase && (gamePhase === 'night' || gamePhase === 'day')) {
         beep(gamePhase);
@@ -691,8 +723,8 @@ socket.on('gameState', (state) => {
         $('votingArea').classList.add('hidden');
     }
     if (gamePhase === 'day') {
-        $('btnDayVote').classList.toggle('hidden', amDead);
-        $('btnSkipDay').classList.toggle('hidden', amDead);
+        $('btnDayVote').classList.toggle('hidden', amDead || isGMPlayer);
+        $('btnSkipDay').classList.toggle('hidden', amDead || isGMPlayer);
         const bdv=$('btnDayVote'); if(bdv){bdv.disabled=false; bdv.textContent='MỞ PHIẾU BẦU';}
         const bsd=$('btnSkipDay'); if(bsd){bsd.disabled=false; bsd.textContent='BỎ QUA NGÀY';}
         setActionHint('');
@@ -709,6 +741,7 @@ socket.on('roleAssigned', (role) => {
     seerNotes = [];
     myPotions = { save: true, kill: true };
     lastProtectedName = null;
+    isGMPlayer = role === 'Quản trò';
     $('myAvatarChip').textContent = myAvatar;
     $('tabWolf').classList.toggle('hidden', role !== 'Ma Sói');
     if (role !== 'Ma Sói' && chatChannel === 'wolf') setChatChannel('day');
@@ -718,6 +751,7 @@ socket.on('roleAssigned', (role) => {
     renderHunterPanel();
     switchScreen('screen-game');
     renderRoleCard(role);
+    renderGMPanel();
     bindRoleHold();
     setRoleVisible(false);
 });
@@ -877,8 +911,8 @@ socket.on('voteResult', (result) => {
     else if (result.runoff) addEventLog(' Phiếu ngang — bỏ phiếu phụ.');
     else addEventLog(' Không ai bị treo cổ.');
     if (!result.lynched && !result.runoff && gamePhase === 'day' && !amDead) {
-        $('btnDayVote').classList.remove('hidden');
-        $('btnSkipDay').classList.remove('hidden');
+        if (!isGMPlayer) $('btnDayVote').classList.remove('hidden');
+        if (!isGMPlayer) $('btnSkipDay').classList.remove('hidden');
         const bdv=$('btnDayVote'); if(bdv){bdv.disabled=false; bdv.textContent='MỞ PHIẾU BẦU';}
         const bsd=$('btnSkipDay'); if(bsd){bsd.disabled=false; bsd.textContent='BỎ QUA NGÀY';}
     }
@@ -992,6 +1026,89 @@ function bindRoleHold() {
     roleHoldBound = true;
 }
 
+function gmCmd(action) {
+    socket.emit('gmCommand', { action });
+}
+
+let _gmRosterRequestedAt = 0;
+function renderGMPanel() {
+    const panel = $('gmPanel');
+    if (!panel) return;
+    const show = isGMPlayer && (gamePhase === 'night' || gamePhase === 'day');
+    panel.classList.toggle('hidden', !show);
+    panel.style.display = show ? '' : 'none';
+    if (!show) return;
+    if (gmRoster.length === 0 && Date.now() - _gmRosterRequestedAt > 1500) {
+        _gmRosterRequestedAt = Date.now();
+        try { socket.emit('gmCommand', { action: 'revealRoles' }); } catch(e) {}
+    }
+
+    const list = $('gmPlayerList');
+    if (list) {
+        list.innerHTML = '';
+        const src = (gmRoster && gmRoster.length) ? gmRoster : (Array.isArray(lastPlayerList) ? lastPlayerList.map(p => ({
+            id:p.id, name:p.name, avatar:p.avatar, isAlive:p.isAlive, disconnected:p.disconnected, isHost:p.isHost, isGM: !!p.isGM, role: p.role || (p.isGM ? 'Quản trò' : null)
+        })) : []);
+        src.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'gm-row';
+            row.style.display = 'flex';
+            row.style.justifyContent = 'space-between';
+            row.style.gap = '10px';
+            row.style.padding = '10px 12px';
+            row.style.border = '1px solid rgba(255,255,255,0.06)';
+            row.style.borderRadius = '12px';
+            row.style.background = 'rgba(255,255,255,0.02)';
+            row.style.opacity = p.isAlive ? '1' : '0.55';
+
+            const left = document.createElement('div');
+            left.style.display = 'flex';
+            left.style.alignItems = 'center';
+            left.style.gap = '10px';
+            const av = document.createElement('span');
+            av.className = 'avatar-chip';
+            av.style.width = '30px'; av.style.height = '30px'; av.style.fontSize = '14px';
+            av.textContent = normalizeAvatar(p.avatar || AVATARS[0]);
+            const name = document.createElement('span');
+            name.style.fontSize = '14px';
+            name.style.color = '#EAE0CC';
+            name.textContent = p.name + (p.isHost ? ' (Chủ phòng)' : '') + (p.isGM ? ' (Quản trò)' : '');
+            left.appendChild(av); left.appendChild(name);
+
+            const right = document.createElement('div');
+            right.style.textAlign = 'right';
+            const role = document.createElement('div');
+            role.style.fontSize = '12px';
+            role.style.fontWeight = '700';
+            role.style.color = p.role === 'Ma Sói' ? '#E7A79B' : (p.role === 'Quản trò' ? '#EBD89A' : '#D8D0C2');
+            role.textContent = p.role || '—';
+            const state = document.createElement('div');
+            state.style.fontSize = '11px';
+            state.style.color = '#8A8278';
+            state.textContent = p.isGM ? 'Điều phối' : (p.isAlive ? 'Còn sống' : 'Đã chết');
+            right.appendChild(role); right.appendChild(state);
+
+            row.appendChild(left); row.appendChild(right);
+            list.appendChild(row);
+        });
+    }
+
+    const hint = $('gmHint');
+    if (hint) {
+        if (gamePhase === 'night') hint.textContent = 'Đêm: bạn gọi từng vai trò hành động, rồi chuyển lượt hoặc chốt đêm.';
+        else if (gamePhase === 'day') hint.textContent = 'Ngày: bạn có thể mở bỏ phiếu hoặc chuyển sang đêm.';
+        else hint.textContent = '';
+    }
+    const btnNext = $('gmBtnNext');
+    const btnResolve = $('gmBtnResolve');
+    const btnVote = $('gmBtnVote');
+    const btnNight = $('gmBtnToNight');
+    if (btnNext) { const showBtn = gamePhase === 'night'; btnNext.classList.toggle('hidden', !showBtn); btnNext.style.display = showBtn ? '' : 'none'; }
+    if (btnResolve) { const showBtn = gamePhase === 'night'; btnResolve.classList.toggle('hidden', !showBtn); btnResolve.style.display = showBtn ? '' : 'none'; }
+    if (btnVote) { const showBtn = gamePhase === 'day'; btnVote.classList.toggle('hidden', !showBtn); btnVote.style.display = showBtn ? '' : 'none'; }
+    if (btnNight) { const showBtn = gamePhase === 'day'; btnNight.classList.toggle('hidden', !showBtn); btnNight.style.display = showBtn ? '' : 'none'; }
+}
+
 function renderRoleCard(role) {
     const info = roleDetails[role] || roleDetails['Dân thường'] || Object.values(roleDetails)[0];
     const card = $('roleCard');
@@ -1025,7 +1142,7 @@ function actionRow(label, fn) {
 
 function renderNightPanel() {
     const panel = $('nightPanel');
-    if (gamePhase !== 'night' || amDead) { panel.classList.add('hidden'); return; }
+    if (gamePhase !== 'night' || amDead || isGMPlayer) { panel.classList.add('hidden'); return; }
     panel.classList.remove('hidden');
     const box = $('nightButtons');
     box.innerHTML = '';

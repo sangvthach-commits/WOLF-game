@@ -324,6 +324,20 @@
                                 <label class="setting-row" style="grid-column: 1 / -1;"><span>Thợ săn</span><input id="setRoleHunter" type="checkbox" onchange="updateRoleSetting('hunter', this.checked)"></label>
                             </div>
                             <p id="settingsNote" style="margin:0; font-size:12px; color:var(--muted); line-height:1.7;">Chỉ chủ phòng mới chỉnh được cài đặt.</p>
+
+                            <div class="divider"></div>
+                            <p class="section-title" style="margin:0;">Chế độ quản trò</p>
+                            <label class="setting-row">
+                                <span>Quản trò thủ công (Human GM)</span>
+                                <input id="setManualGM" type="checkbox" onchange="updateSetting('mode', this.checked ? 'manual' : 'auto')">
+                            </label>
+                            <div id="gmSelectWrap" class="hidden" style="display:grid; gap:10px;">
+                                <label for="gmSelect" class="field-label" style="margin:0;">Chọn người làm Quản trò</label>
+                                <select id="gmSelect" class="input-field" onchange="updateSetting('gmId', this.value || null)" style="min-height:48px;">
+                                    <option value="">-- Chọn quản trò --</option>
+                                </select>
+                                <p style="margin:0; font-size:12px; color:var(--muted); line-height:1.7;">Quản trò sẽ không nhận vai Dân/Sói, chỉ điều phối ván và xem toàn bộ vai trò.</p>
+                            </div>
                         </div>
 
                         <div class="divider"></div>
@@ -436,6 +450,23 @@
                                 <button id="btnBlankVote" type="button" onclick="submitVote('__blank__')" class="vote-btn" style="text-align:center; border-style:dashed;">
                                     Bỏ phiếu trắng — Không treo ai
                                 </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="gmPanel" class="night-panel hidden" style="display:none;">
+                        <div style="display:grid; gap: 16px;">
+                            <div style="display:flex; align-items:flex-end; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                                <h4 class="panel-title gold">Bảng Quản Trò</h4>
+                                <span style="font-size:12px; color:var(--muted);">Chế độ thủ công</span>
+                            </div>
+                            <p id="gmHint" class="night-hint">Bạn điều phối ván: gọi vai trò đêm, chốt đêm, mở bỏ phiếu.</p>
+                            <div id="gmPlayerList" style="display:grid; gap:8px;"></div>
+                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                                <button id="gmBtnNext" onclick="gmCmd('nextStep')" class="btn-secondary" type="button">Gọi lượt tiếp</button>
+                                <button id="gmBtnResolve" onclick="gmCmd('resolveNight')" class="btn-gold" type="button">Chốt đêm</button>
+                                <button id="gmBtnVote" onclick="gmCmd('startVoting')" class="btn-secondary" type="button">Mở bỏ phiếu</button>
+                                <button id="gmBtnToNight" onclick="gmCmd('skipToNight')" class="btn-secondary" type="button">Chuyển sang đêm</button>
                             </div>
                         </div>
                     </div>

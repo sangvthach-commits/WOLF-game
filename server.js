@@ -6,7 +6,7 @@ const path = require('path');
 
 app.use(express.static(path.join(__dirname, 'public')));
 
-const NIGHT_ORDER = ['Ma Sói', 'Tiên tri', 'Bảo vệ', 'Phù thủy', 'Thợ săn'];
+const NIGHT_ORDER = ['Ma S?i', 'Ti?n tri', 'B?o v?', 'Ph? th?y', 'Th? s?n'];
 
 const AVATARS = new Set(['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸']);
 const DEFAULT_AVATAR = '🧑‍🌾';
@@ -28,14 +28,21 @@ let skipDayVotes = {};
 let startVoteVotes = {};
 let settings = {
     hideDeadRoles: true,
+    mode: 'auto', // 'auto' | 'manual'
+    gmId: null,
     roles: { villager: true, seer: true, guard: true, witch: true, hunter: true }
 };
 
-const alive = () => players.filter(p => p.isAlive);
-const wolves = () => alive().filter(p => p.role === 'Ma Sói');
+const alive = () => players.filter(p => p.isAlive && !isGM(p));
+const wolves = () => alive().filter(p => p.role === 'Ma S?i');
 const findPlayer = id => players.find(p => p.id === id);
 const bySocket = sid => players.find(p => p.socketId === sid);
 const isHost = p => !!p && players.length > 0 && players[0].id === p.id;
+const isManualMode = () => settings.mode === 'manual';
+const gmPlayer = () => (isManualMode() && settings.gmId) ? findPlayer(settings.gmId) : null;
+const isGM = p => !!p && ((isManualMode() && settings.gmId === p.id) || p.role === 'Quản trò');
+const gamePlayers = () => players.filter(p => !isGM(p));
+const aliveGame = () => gamePlayers().filter(p => p.isAlive);
 
 const RATE = new Map(); // socketId:event -> { count, ts }
 function allowRate(socketId, key, limit, windowMs) {
@@ -65,20 +72,40 @@ const publicPlayer = p => ({
     isAlive: p.isAlive,
     disconnected: p.disconnected,
     isHost: isHost(p),
-    role: (phase === 'over' || (!p.isAlive && !settings.hideDeadRoles)) ? p.role : undefined
+    isGM: isGM(p),
+    role: (phase === 'over' || (!p.isAlive && !settings.hideDeadRoles) || isGM(p)) ? p.role : undefined
 });
 
 function emitPlayers() {
     io.emit('updatePlayerList', players.map(publicPlayer));
 }
 
+function emitGM() {
+    const gm = gmPlayer() || players.find(p => p.role === 'Quản trò');
+    if (!gm || !gm.socketId) return;
+    io.to(gm.socketId).emit('gmRoster', players.map(p => ({
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar || DEFAULT_AVATAR,
+        isAlive: p.isAlive,
+        disconnected: p.disconnected,
+        isHost: isHost(p),
+        isGM: isGM(p),
+        role: p.role || null
+    })));
+}
+
 function emitState() {
     io.emit('gameState', {
         phase, day, winner,
         lastProtectedName: findPlayer(lastProtected) ? findPlayer(lastProtected).name : null,
-        settings
+        settings,
+        mode: settings.mode,
+        gmId: settings.gmId || null,
+        gmName: gmPlayer() ? gmPlayer().name : null
     });
     emitPlayers();
+    emitGM();
 }
 
 function sendPotionStatus(witch) {
@@ -92,7 +119,7 @@ function pushChat(entry) {
 
 function sendChatHistory(socket, p) {
     const history = chatHistory.filter(m =>
-        m.channel === 'day' || (m.channel === 'wolf' && p && p.role === 'Ma Sói' && p.isAlive));
+        m.channel === 'day' || (m.channel === 'wolf' && p && p.role === 'Ma S?i' && p.isAlive));
     socket.emit('chatHistory', history);
 }
 
@@ -115,6 +142,8 @@ function hardReset() {
     winner = null;
     skipDayVotes = {};
     startVoteVotes = {};
+    settings.mode = 'auto';
+    settings.gmId = null;
     emitState();
 }
 
@@ -127,25 +156,25 @@ function scheduleEmptyReset() {
 
 function buildRoles(count) {
     const wolfCount = count <= 6 ? 1 : count <= 10 ? 2 : count <= 12 ? 3 : 4;
-    const roles = Array(wolfCount).fill('Ma Sói');
+    const roles = Array(wolfCount).fill('Ma S?i');
     const r = (settings && settings.roles) || {};
     const can = (key, min) => r[key] !== false && count >= min;
-    if (can('seer', 4)) roles.push('Tiên tri');
-    if (can('guard', 5)) roles.push('Bảo vệ');
-    if (can('witch', 9)) roles.push('Phù thủy');
-    if (can('hunter', 11)) roles.push('Thợ săn');
+    if (can('seer', 4)) roles.push('Ti?n tri');
+    if (can('guard', 5)) roles.push('B?o v?');
+    if (can('witch', 9)) roles.push('Ph? th?y');
+    if (can('hunter', 11)) roles.push('Th? s?n');
     const villagerEnabled = r.villager !== false;
     while (roles.length < count) {
         if (villagerEnabled) {
-            roles.push('Dân thường');
+            roles.push('D?n th??ng');
         } else {
             // Fill with enabled special roles when villagers are disabled
             const extras = [];
-            if (r.seer !== false) extras.push('Tiên tri');
-            if (r.guard !== false) extras.push('Bảo vệ');
-            if (r.witch !== false) extras.push('Phù thủy');
-            if (r.hunter !== false) extras.push('Thợ săn');
-            if (extras.length === 0) roles.push('Dân thường');
+            if (r.seer !== false) extras.push('Ti?n tri');
+            if (r.guard !== false) extras.push('B?o v?');
+            if (r.witch !== false) extras.push('Ph? th?y');
+            if (r.hunter !== false) extras.push('Th? s?n');
+            if (extras.length === 0) roles.push('D?n th??ng');
             else roles.push(extras[(roles.length - wolfCount) % extras.length]);
         }
     }
@@ -156,7 +185,7 @@ function checkWin() {
     const wolfCount = wolves().length;
     const villagerCount = alive().length - wolfCount;
     if (wolfCount === 0) return 'Dân làng';
-    if (wolfCount >= villagerCount) return 'Ma Sói';
+    if (wolfCount >= villagerCount) return 'Ma S?i';
     return null;
 }
 
@@ -234,7 +263,7 @@ function emitNightStep() {
 // Gửi cho Phù thủy biết nạn nhân dự kiến sau mỗi phiếu của bầy sói.
 function updateWitchVictim() {
     if (!night || phase !== 'night') return;
-    const witch = players.find(p => p.isAlive && p.role === 'Phù thủy');
+    const witch = players.find(p => p.isAlive && p.role === 'Ph? th?y');
     if (!witch) return;
     const counts = {};
     Object.values(night.wolfVotes).forEach(t => { counts[t] = (counts[t] || 0) + 1; });
@@ -264,7 +293,7 @@ function resolveNight() {
     if (victim && night.protect === victim.id) victim = null;
 
     // 3. Phù thủy cứu nạn nhân trước khi cắn; đầu độc áp dụng sau khi sói cắn.
-    const witch = players.find(p => p.isAlive && p.role === 'Phù thủy');
+    const witch = players.find(p => p.isAlive && p.role === 'Ph? th?y');
     let poisoned = null;
     if (witch && night.witch) {
         if (night.witch.type === 'save' && victim && witch.potions.save) {
@@ -292,8 +321,8 @@ function resolveNight() {
         skipDayVotes = {};
         startVoteVotes = {};
         io.emit('nightSummary', { victim: victim ? victim.name : null, noKill: !!max });
-        sendPotionStatus(players.find(p => p.isAlive && p.role === 'Phù thủy'));
-        sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
+        sendPotionStatus(players.find(p => p.isAlive && p.role === 'Ph? th?y'));
+        sendHunterStatus(players.find(p => p.role === 'Th? s?n'));
         emitState();
     });
 }
@@ -415,6 +444,7 @@ io.on('connection', (socket) => {
             existing.name = name;
             existing.avatar = avatar;
             if (existing.role) socket.emit('roleAssigned', existing.role);
+            if (isGM(existing)) emitGM();
             sendPotionStatus(existing);
             sendHunterStatus(existing);
             sendChatHistory(socket, existing);
@@ -465,22 +495,43 @@ io.on('connection', (socket) => {
             return;
         }
         if (phase !== 'lobby') return;
-        if (players.length < 3) {
-            socket.emit('errorMsg', 'Cần ít nhất 3 người chơi để bắt đầu!');
+        const gm = isManualMode() ? gmPlayer() : null;
+        if (isManualMode() && !gm) {
+            socket.emit('errorMsg', 'Chế độ quản trò thủ công: hãy chọn người làm Quản trò trước khi bắt đầu.');
+            return;
+        }
+        const playable = isManualMode() ? players.filter(p => p.id !== settings.gmId) : players.slice();
+        if (playable.length < 3) {
+            socket.emit('errorMsg', 'Cần ít nhất 3 người chơi (không tính Quản trò) để bắt đầu!');
             return;
         }
 
-        let roles = buildRoles(players.length);
+        let roles = buildRoles(playable.length);
         for (let i = roles.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [roles[i], roles[j]] = [roles[j], roles[i]];
         }
-        players.forEach((p, i) => {
-            p.role = roles[i] || 'Dân thường';
+
+        players.forEach(p => {
+            p.role = null;
             p.isAlive = true;
             p.potions = { save: true, kill: true };
-            p.bullets = p.role === 'Thợ săn' ? 4 : 0;
+            p.bullets = 0;
         });
+
+        playable.forEach((p, i) => {
+            p.role = roles[i] || 'D?n th??ng';
+            p.isAlive = true;
+            p.potions = { save: true, kill: true };
+            p.bullets = p.role === 'Th? s?n' ? 4 : 0;
+        });
+
+        if (gm) {
+            gm.role = 'Quản trò';
+            gm.isAlive = false;
+            gm.potions = { save: false, kill: false };
+            gm.bullets = 0;
+        }
 
         votes = {};
         votingOpen = false;
@@ -492,105 +543,19 @@ io.on('connection', (socket) => {
         phase = 'day';
         night = null;
         skipDayVotes = {};
-        startVoteVotes = {};
 
-        players.forEach(p => {
-            if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role);
-        });
+        players.forEach(p => { if (p.socketId) io.to(p.socketId).emit('roleAssigned', p.role); });
         wolves().forEach(w => {
             if (w.socketId) io.to(w.socketId).emit('wolfCompanions', wolves().map(x => ({ id: x.id, name: x.name })));
         });
-        sendPotionStatus(players.find(p => p.role === 'Phù thủy'));
-        sendHunterStatus(players.find(p => p.role === 'Thợ săn'));
         emitState();
-    });
-
-    // --- Hành động ban đêm ---
-    socket.on('nightAction', (action) => {
-        if (!allowRate(socket.id, 'nightAction', 20, 5000)) return;
-        if (!action || typeof action !== 'object') return;
-        const p = playerFromSocket(socket);
-        if (!p || phase !== 'night' || !night || !p.isAlive) return;
-        const expectedRole = night.order[night.step];
-        if (!expectedRole || p.role !== expectedRole) {
-            socket.emit('errorMsg', `Chưa đến lượt của ${p.role}. Đang chờ ${expectedRole || 'kết thúc đêm'}.`);
-            return;
+        if (gm && gm.socketId) {
+            io.to(gm.socketId).emit('gmRoster', players.map(pp => ({
+                id: pp.id, name: pp.name, avatar: pp.avatar || DEFAULT_AVATAR,
+                isAlive: pp.isAlive, disconnected: pp.disconnected, isHost: isHost(pp), isGM: isGM(pp), role: pp.role || null
+            })));
         }
-        if (night.done[p.id]) {
-            socket.emit('errorMsg', 'Bạn đã hành động xong trong đêm nay.');
-            return;
-        }
-        const target = action && action.target ? findPlayer(action.target) : null;
-        const type = action && action.type;
-
-        if (type === 'wolf' && p.role === 'Ma Sói' && target && target.isAlive && target.role !== 'Ma Sói') {
-            night.wolfVotes[p.id] = target.id;
-            night.done[p.id] = true;
-            updateWitchVictim();
-        } else if (type === 'wolf' && p.role === 'Ma Sói' && action.choice === 'skip') {
-            night.done[p.id] = true;
-        } else if (type === 'seer' && p.role === 'Tiên tri' && target && target.isAlive && target.id !== p.id) {
-            night.seer = target.id;
-            night.done[p.id] = true;
-            socket.emit('seerResult', { name: target.name, isWolf: target.role === 'Ma Sói', day });
-        } else if (type === 'seer' && p.role === 'Tiên tri' && action.choice === 'skip') {
-            night.done[p.id] = true;
-        } else if (type === 'protect' && p.role === 'Bảo vệ' && target && target.isAlive) {
-            if (lastProtected && target.id === lastProtected) {
-                socket.emit('errorMsg', 'Không được bảo vệ cùng người hai đêm liên tiếp.');
-                return;
-            }
-            night.protect = target.id;
-            night.done[p.id] = true;
-        } else if (type === 'protect' && p.role === 'Bảo vệ' && action.choice === 'skip') {
-            night.done[p.id] = true;
-        } else if (type === 'witch' && p.role === 'Phù thủy') {
-            const choice = action.choice;
-            if (choice === 'save' && p.potions.save) {
-                night.witch = { type: 'save' };
-                night.done[p.id] = true;
-            } else if (choice === 'kill' && target && target.isAlive && target.id !== p.id && p.potions.kill) {
-                night.witch = { type: 'kill', target: target.id };
-                night.done[p.id] = true;
-            } else if (choice === 'skip') {
-                night.witch = null;
-                night.done[p.id] = true;
-            }
-        } else if (type === 'hunter' && p.role === 'Thợ săn' && target && target.isAlive && target.id !== p.id && p.bullets > 0) {
-            night.hunterShot = target.id;
-            p.bullets--;
-            night.done[p.id] = true;
-            sendHunterStatus(p);
-        } else if (type === 'hunter' && p.role === 'Thợ săn' && action.choice === 'skip') {
-            night.done[p.id] = true;
-        } else if (type === 'skip') {
-            night.done[p.id] = true;
-        }
-        nightProgress();
-    });
-
-
-    socket.on('skipNight', () => {
-        if (!allowRate(socket.id, 'skipNight', 5, 2000)) return;
-        const p = playerFromSocket(socket);
-        if (!p || phase !== 'night' || !night || !p.isAlive) return;
-        night.skipVotes[p.id] = true;
-        io.emit('skipProgress', { count: Object.keys(night.skipVotes).length, total: alive().length });
-        if (Object.keys(night.skipVotes).length === alive().length) {
-            resolveNight();
-        }
-    });
-
-    socket.on('skipDay', () => {
-        if (!allowRate(socket.id, 'skipDay', 5, 2000)) return;
-        const p = playerFromSocket(socket);
-        if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
-        skipDayVotes[p.id] = true;
-        io.emit('skipDayProgress', { count: Object.keys(skipDayVotes).length, total: alive().length });
-        if (Object.keys(skipDayVotes).length === alive().length) {
-            skipDayVotes = {};
-            beginNextNight();
-        }
+        beginNextNight();
     });
 
     socket.on('endNight', () => {
@@ -604,8 +569,9 @@ io.on('connection', (socket) => {
             return;
         }
 
-        // Chưa hết lượt: chỉ chủ phòng có thể bật nhanh sang lượt tiếp theo.
-        if (!requireHost(socket)) {
+        // Chỉ chủ phòng hoặc Quản trò có thể bứt nhanh sang lượt tiếp theo.
+        const gmActor = playerFromSocket(socket);
+        if (!requireHost(socket) && !isGM(gmActor)) {
             socket.emit('errorMsg', `Chưa đến lượt kết thúc đêm. Đang chờ ${night.order[night.step]}.`);
             return;
         }
@@ -641,7 +607,13 @@ io.on('connection', (socket) => {
     socket.on('startVoting', () => {
         if (!allowRate(socket.id, 'startVoting', 5, 2000)) return;
         const p = playerFromSocket(socket);
-        if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
+        if (!p || phase !== 'day' || votingOpen) return;
+        if (isGM(p)) {
+            startVoteVotes = {};
+            openVoting(alive(), false);
+            return;
+        }
+        if (!p.isAlive) return;
         startVoteVotes[p.id] = true;
         io.emit('startVoteProgress', { count: Object.keys(startVoteVotes).length, total: alive().length });
         if (Object.keys(startVoteVotes).length === alive().length) {
@@ -679,6 +651,15 @@ io.on('connection', (socket) => {
         if (!requireHost(socket) || phase !== 'lobby') return;
         if (!patch || typeof patch !== 'object') return;
         if (typeof patch.hideDeadRoles === 'boolean') settings.hideDeadRoles = patch.hideDeadRoles;
+        if (patch.mode === 'auto' || patch.mode === 'manual') {
+            settings.mode = patch.mode;
+            if (settings.mode === 'auto') settings.gmId = null;
+        }
+        if (Object.prototype.hasOwnProperty.call(patch, 'gmId')) {
+            const gid = patch.gmId ? safeId(patch.gmId) : null;
+            const target = gid ? findPlayer(gid) : null;
+            settings.gmId = target ? target.id : null;
+        }
         if (patch.roles && typeof patch.roles === 'object') {
             const r = patch.roles;
             if (typeof r.villager === 'boolean') settings.roles.villager = r.villager;
@@ -686,10 +667,10 @@ io.on('connection', (socket) => {
             if (typeof r.guard === 'boolean') settings.roles.guard = r.guard;
             if (typeof r.witch === 'boolean') settings.roles.witch = r.witch;
             if (typeof r.hunter === 'boolean') settings.roles.hunter = r.hunter;
-            // Ensure at least one non-wolf role source exists
             const anySpecial = settings.roles.seer || settings.roles.guard || settings.roles.witch || settings.roles.hunter;
             if (!settings.roles.villager && !anySpecial) settings.roles.villager = true;
         }
+        if (settings.mode === 'manual' && settings.gmId && !findPlayer(settings.gmId)) settings.gmId = null;
         emitState();
     });
 
@@ -712,6 +693,39 @@ io.on('connection', (socket) => {
             p.bullets = 0;
         });
         emitState();
+    });
+
+    // GM manual controls
+    socket.on('gmCommand', (cmd) => {
+        if (!allowRate(socket.id, 'gmCommand', 20, 3000)) return;
+        const p = playerFromSocket(socket);
+        if (!p || !(isGM(p) || p.role === 'Quản trò')) return;
+        const action = cmd && cmd.action;
+        if (action === 'nextStep' && phase === 'night' && night) {
+            if (night.step < night.order.length) {
+                night.step++;
+                updateWitchVictim();
+                emitNightStep();
+                nightProgress();
+            } else {
+                resolveNight();
+            }
+        } else if (action === 'resolveNight' && phase === 'night' && night) {
+            resolveNight();
+        } else if (action === 'startVoting' && phase === 'day' && !votingOpen) {
+            startVoteVotes = {};
+            openVoting(alive(), false);
+        } else if (action === 'skipToNight' && phase === 'day' && !votingOpen) {
+            skipDayVotes = {};
+            beginNextNight();
+        } else if (action === 'revealRoles') {
+            // emit directly to requester too
+        }
+        // always refresh GM roster after command
+        socket.emit('gmRoster', players.map(pp => ({
+            id: pp.id, name: pp.name, avatar: pp.avatar || DEFAULT_AVATAR,
+            isAlive: pp.isAlive, disconnected: pp.disconnected, isHost: isHost(pp), isGM: isGM(pp), role: pp.role || null
+        })));
     });
 
     socket.on('disconnect', () => {
