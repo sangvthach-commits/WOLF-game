@@ -11,6 +11,7 @@ if (!myId) {
 // Tên chỉ tồn tại trong phiên hiện tại: mở lại trang là phải tự nhập tên.
 let myName = '';
 let hasJoined = false;
+let mySocketId = null;
 const AVATARS = ['🧑‍🌾', '👩‍🌾', '🧔', '👵', '🧙', '🧝', '🕵️', '🧑‍🚀', '🤴', '👸'];
 let myAvatar = localStorage.getItem('wolf_avatar');
 if (!AVATARS.includes(myAvatar)) myAvatar = AVATARS[0];
@@ -151,7 +152,11 @@ function renderEventLog() {
     eventLog.slice().reverse().forEach(item => {
         const row = document.createElement('div');
         row.className = 'event-log-item';
-        row.innerHTML = '<span class="t">' + item.t + '</span>' + item.text;
+        const t = document.createElement('span');
+        t.className = 't';
+        t.textContent = item.t;
+        row.appendChild(t);
+        row.appendChild(document.createTextNode(' ' + String(item.text)));
         box.appendChild(row);
     });
 }
@@ -371,7 +376,13 @@ function renderTally(result) {
     rows.forEach(row => {
         const line = document.createElement('div');
         line.className = 'flex justify-between gap-2';
-        line.innerHTML = `<span>${row.avatar || AVATARS[0]} ${row.name}</span><span class="text-[var(--muted)]">${row.voters.join(', ') || '—'}</span>`;
+        const left = document.createElement('span');
+        left.textContent = `${row.avatar || AVATARS[0]} ${row.name}`;
+        const right = document.createElement('span');
+        right.className = 'text-[var(--muted)]';
+        right.textContent = (row.voters || []).join(', ') || '-';
+        line.appendChild(left);
+        line.appendChild(right);
         box.appendChild(line);
     });
 }

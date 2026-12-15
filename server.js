@@ -36,6 +36,28 @@ const wolves = () => alive().filter(p => p.role === 'Ma Sói');
 const findPlayer = id => players.find(p => p.id === id);
 const bySocket = sid => players.find(p => p.socketId === sid);
 const isHost = p => !!p && players.length > 0 && players[0].id === p.id;
+
+const RATE = new Map(); // socketId:event -> { count, ts }
+function allowRate(socketId, key, limit, windowMs) {
+    const now = Date.now();
+    const k = socketId + ':' + key;
+    const rec = RATE.get(k) || { count: 0, ts: now };
+    if (now - rec.ts > windowMs) { rec.count = 0; rec.ts = now; }
+    rec.count++;
+    RATE.set(k, rec);
+    return rec.count <= limit;
+}
+function cleanName(v) {
+    return String(v || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 16);
+}
+function cleanText(v, maxLen) {
+    return String(v || '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+}
+function safeId(v) {
+    const id = String(v || '').trim();
+    return /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : null;
+}
+
 const publicPlayer = p => ({
     id: p.id,
     name: p.name,
@@ -374,21 +396,24 @@ function requireHost(socket) {
 
 io.on('connection', (socket) => {
     socket.on('join', (data) => {
-        const name = typeof data === 'string' ? data : (data && data.name);
-        const id = data && typeof data === 'object' && data.id ? String(data.id) : null;
+        if (!allowRate(socket.id, 'join', 10, 10000)) return;
+        const rawName = typeof data === 'string' ? data : (data && data.name);
+        const name = cleanName(rawName);
+        const id = safeId(data && typeof data === 'object' ? data.id : null);
+        const avatar = safeAvatar(data && typeof data === 'object' ? data.avatar : null);
         if (!name || !id) {
-            socket.emit('errorMsg', 'Thiếu tên hoặc mã người chơi.');
+            socket.emit('errorMsg', 'Thi?u t?n ho?c m? ng??i ch?i.');
             return;
         }
 
         clearEmptyTimer();
         const existing = findPlayer(id);
         if (existing) {
-            // Kết nối lại (điện thoại khóa màn hình / rớt mạng): khôi phục đúng chỗ.
+            // K?t n?i l?i: kh?i ph?c tr?ng th?i.
             existing.socketId = socket.id;
             existing.disconnected = false;
-            existing.name = String(name).slice(0, 16);
-            existing.avatar = safeAvatar(data && data.avatar);
+            existing.name = name;
+            existing.avatar = avatar;
             if (existing.role) socket.emit('roleAssigned', existing.role);
             sendPotionStatus(existing);
             sendHunterStatus(existing);
@@ -398,32 +423,31 @@ io.on('connection', (socket) => {
             if (phase === 'night' && existing.isAlive) {
                 emitNightStep();
                 updateWitchVictim();
-                if (existing.role === 'Ma Sói') {
+                if (existing.role === 'Ma S?i') {
                     socket.emit('wolfCompanions', wolves().map(w => ({ id: w.id, name: w.name })));
                 }
-                if (existing.role === 'Thợ săn') sendHunterStatus(existing);
+                if (existing.role === 'Th? s?n') sendHunterStatus(existing);
             }
             return;
         }
 
         if (phase !== 'lobby') {
-            // Dưới 3 người còn kết nối thì không chơi được nữa: mở phòng mới ngay.
             if (players.filter(p => !p.disconnected).length < 3) hardReset();
             else {
-                socket.emit('errorMsg', 'Ván chơi đang diễn ra. Hãy chờ chủ phòng kết thúc hoặc thử lại sau 20 giây.');
+                socket.emit('errorMsg', 'V?n ch?i ?ang di?n ra. H?y ch? ch? ph?ng k?t th?c ho?c th? l?i sau.');
                 return;
             }
         }
         if (players.length >= 15) {
-            socket.emit('errorMsg', 'Phòng đã đầy (tối đa 15 người).');
+            socket.emit('errorMsg', 'Ph?ng ?? ??y (t?i ?a 15 ng??i).');
             return;
         }
 
         players.push({
             id,
             socketId: socket.id,
-            name: String(name).slice(0, 16),
-            avatar: safeAvatar(data && data.avatar),
+            name,
+            avatar,
             role: null,
             isAlive: true,
             disconnected: false,
@@ -434,8 +458,8 @@ io.on('connection', (socket) => {
         emitPlayers();
         emitState();
     });
-
     socket.on('startGame', () => {
+        if (!allowRate(socket.id, 'startGame', 5, 5000)) return;
         if (!requireHost(socket)) {
             socket.emit('errorMsg', 'Chỉ chủ phòng mới có quyền bắt đầu trò chơi!');
             return;
@@ -483,6 +507,8 @@ io.on('connection', (socket) => {
 
     // --- Hành động ban đêm ---
     socket.on('nightAction', (action) => {
+        if (!allowRate(socket.id, 'nightAction', 20, 5000)) return;
+        if (!action || typeof action !== 'object') return;
         const p = playerFromSocket(socket);
         if (!p || phase !== 'night' || !night || !p.isAlive) return;
         const expectedRole = night.order[night.step];
@@ -545,6 +571,7 @@ io.on('connection', (socket) => {
 
 
     socket.on('skipNight', () => {
+        if (!allowRate(socket.id, 'skipNight', 5, 2000)) return;
         const p = playerFromSocket(socket);
         if (!p || phase !== 'night' || !night || !p.isAlive) return;
         night.skipVotes[p.id] = true;
@@ -555,6 +582,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('skipDay', () => {
+        if (!allowRate(socket.id, 'skipDay', 5, 2000)) return;
         const p = playerFromSocket(socket);
         if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
         skipDayVotes[p.id] = true;
@@ -566,6 +594,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('endNight', () => {
+        if (!allowRate(socket.id, 'endNight', 10, 2000)) return;
         const p = playerFromSocket(socket);
         if (!p || phase !== 'night' || !night || !p.isAlive) return;
 
@@ -589,17 +618,19 @@ io.on('connection', (socket) => {
     });
 
     // --- Trò chuyện trong ván ---
+    // --- Tr? chuy?n trong v?n ---
     socket.on('chat', (payload) => {
+        if (!allowRate(socket.id, 'chat', 8, 3000)) return;
         const p = playerFromSocket(socket);
-        if (!p || !p.isAlive) return;
-        const text = String(payload && payload.text ? payload.text : '').trim().slice(0, 200);
-        const channel = payload && payload.channel;
-        if (!text) return;
+        if (!p || !p.isAlive || !payload || typeof payload !== 'object') return;
+        const text = cleanText(payload.text, 200);
+        const channel = payload.channel === 'wolf' ? 'wolf' : (payload.channel === 'day' ? 'day' : null);
+        if (!text || !channel) return;
         if (channel === 'day' && phase === 'day') {
             const msg = { channel, day, name: p.name, avatar: p.avatar || DEFAULT_AVATAR, text };
             pushChat(msg);
             io.emit('chatMessage', msg);
-        } else if (channel === 'wolf' && phase === 'night' && p.role === 'Ma Sói') {
+        } else if (channel === 'wolf' && phase === 'night' && p.role === 'Ma S?i') {
             const msg = { channel, day, name: p.name, avatar: p.avatar || DEFAULT_AVATAR, text };
             pushChat(msg);
             wolves().forEach(w => { if (w.socketId) io.to(w.socketId).emit('chatMessage', msg); });
@@ -608,6 +639,7 @@ io.on('connection', (socket) => {
 
     // --- Ban ngày ---
     socket.on('startVoting', () => {
+        if (!allowRate(socket.id, 'startVoting', 5, 2000)) return;
         const p = playerFromSocket(socket);
         if (!p || phase !== 'day' || votingOpen || !p.isAlive) return;
         startVoteVotes[p.id] = true;
@@ -619,6 +651,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('submitVote', (targetId) => {
+        if (!allowRate(socket.id, 'submitVote', 10, 2000)) return;
         const voter = playerFromSocket(socket);
         if (!voter || phase !== 'day' || !votingOpen || !voter.isAlive) return;
         if (votes[voter.id]) return;
@@ -635,12 +668,14 @@ io.on('connection', (socket) => {
 
     // Người không có mặt trong ván cũ có thể mở phòng mới nếu ván đó bị bỏ dở.
     socket.on('forceReset', () => {
+        if (!allowRate(socket.id, 'forceReset', 3, 10000)) return;
         const p = playerFromSocket(socket);
         if (p && phase !== 'lobby') return;
         hardReset();
     });
 
     socket.on('updateSettings', (patch) => {
+        if (!allowRate(socket.id, 'updateSettings', 10, 2000)) return;
         if (!requireHost(socket) || phase !== 'lobby') return;
         if (!patch || typeof patch !== 'object') return;
         if (typeof patch.hideDeadRoles === 'boolean') settings.hideDeadRoles = patch.hideDeadRoles;
@@ -659,6 +694,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('resetToLobby', () => {
+        if (!allowRate(socket.id, 'resetToLobby', 3, 5000)) return;
         if (!requireHost(socket) || phase !== 'over') return;
         chatHistory = [];
         runoff = null;
@@ -669,16 +705,17 @@ io.on('connection', (socket) => {
         lastProtected = null;
         winner = null;
         day = 0;
-        players.forEach(p => {
+                players.forEach(p => {
             p.role = null;
             p.isAlive = true;
             p.potions = { save: true, kill: true };
-            p.bullets = p.role === 'Thợ săn' ? 4 : 0;
+            p.bullets = 0;
         });
         emitState();
     });
 
     socket.on('disconnect', () => {
+        for (const k of Array.from(RATE.keys())) { if (k.startsWith(socket.id + ':')) RATE.delete(k); }
         const p = bySocket(socket.id);
         if (!p) return;
         if (phase === 'lobby') {

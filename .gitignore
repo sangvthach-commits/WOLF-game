@@ -1,9 +1,11 @@
-node_modules/
+﻿node_modules/
 Qwen/
 *.log
 .DS_Store
-.git
 *.png
 debug_state.py
 conversation-checkpoint.md
 __pycache__/
+test-results/
+.playwright-cli/
+.eslintcache
